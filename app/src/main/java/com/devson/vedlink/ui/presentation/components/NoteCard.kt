@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckBox
+import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.outlined.Archive
 import androidx.compose.material.icons.outlined.CheckCircle
@@ -138,6 +139,46 @@ fun NoteCard(
                     maxLines = 5,
                     overflow = TextOverflow.Ellipsis
                 )
+            }
+
+            // Associated Link Preview Pill (if note contains a URL)
+            val detectedUrl = remember(note.content) {
+                Regex("""https?://[^\s()<>]+""", RegexOption.IGNORE_CASE).find(note.content)?.value
+            }
+            if (detectedUrl != null) {
+                val domain = remember(detectedUrl) {
+                    try {
+                        val uri = android.net.Uri.parse(detectedUrl)
+                        uri.host?.removePrefix("www.") ?: detectedUrl
+                    } catch (e: Exception) {
+                        detectedUrl
+                    }
+                }
+                Spacer(modifier = Modifier.height(8.dp))
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f)
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Link,
+                            contentDescription = "Associated Link",
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(13.dp)
+                        )
+                        Text(
+                            text = domain,
+                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp, fontWeight = FontWeight.Medium),
+                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
             }
 
             // Checklist indicator if checklistSummary exists

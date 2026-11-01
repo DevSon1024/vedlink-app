@@ -924,8 +924,23 @@ fun EnhancedAddLinkBottomSheet(
                                         )
                                     }
                                 }
+                                captureType == CaptureType.TEXT_AND_URL -> {
+                                    val contentToSave = noteText.trim().ifBlank { localUrl.trim() }
+                                    if (contentToSave.isNotBlank()) {
+                                        val titleToSave = noteTitle.trim().ifBlank {
+                                            recognizedCapture?.sharedTitle ?: contentToSave.lines().firstOrNull()?.take(40)?.trim() ?: "Note"
+                                        }
+                                        onSaveNote?.invoke(
+                                            titleToSave,
+                                            contentToSave,
+                                            selectedFolderId,
+                                            selectedTags,
+                                            isPinned
+                                        )
+                                    }
+                                }
                                 else -> {
-                                    // Single URL or Text + URL
+                                    // Single Pure URL
                                     val candidateUrl = recognizedCapture?.primaryUrl
                                         ?: (if (isValidUrl(noteText.trim())) noteText.trim() else null)
                                         ?: (if (isValidUrl(localUrl.trim())) localUrl.trim() else null)
@@ -934,17 +949,16 @@ fun EnhancedAddLinkBottomSheet(
                                         if (existingLink != null && duplicateOption == 0) {
                                             onUpdateExistingLink?.invoke(
                                                 existingLink!!,
-                                                noteText.trim().takeIf { it.isNotBlank() },
+                                                null,
                                                 selectedTags
                                             )
                                         } else {
                                             val titleToSave = noteTitle.trim().takeIf { it.isNotBlank() }
-                                            val bodyToSave = noteText.trim().takeIf { it.isNotBlank() }
                                             if (onSaveLinkNote != null) {
                                                 onSaveLinkNote(
                                                     candidateUrl,
                                                     titleToSave,
-                                                    bodyToSave,
+                                                    null,
                                                     isPinned,
                                                     selectedFolderId,
                                                     selectedTags,
@@ -965,6 +979,7 @@ fun EnhancedAddLinkBottomSheet(
                             .height(56.dp),
                         enabled = (isMultiple && selectedUrls.isNotEmpty()) ||
                                 (isNoteOnly && noteText.isNotBlank()) ||
+                                (captureType == CaptureType.TEXT_AND_URL && (noteText.isNotBlank() || localUrl.isNotBlank())) ||
                                 (!isMultiple && !isNoteOnly && (noteText.isNotBlank() || localUrl.isNotBlank() || recognizedCapture?.primaryUrl != null)),
                         shape = RoundedCornerShape(16.dp),
                         colors = ButtonDefaults.buttonColors(
@@ -973,7 +988,7 @@ fun EnhancedAddLinkBottomSheet(
                     ) {
                         val iconVector = when {
                             isMultiple -> Icons.Default.Bookmarks
-                            isNoteOnly -> Icons.Default.NoteAdd
+                            isNoteOnly || captureType == CaptureType.TEXT_AND_URL -> Icons.Default.NoteAdd
                             else -> Icons.Default.BookmarkAdded
                         }
                         Icon(
@@ -984,9 +999,8 @@ fun EnhancedAddLinkBottomSheet(
                         Spacer(modifier = Modifier.width(8.dp))
                         val buttonText = when {
                             isMultiple -> "Save Selected (${selectedUrls.size})"
-                            isNoteOnly -> "Save Note"
+                            isNoteOnly || captureType == CaptureType.TEXT_AND_URL -> "Save Note"
                             existingLink != null && duplicateOption == 0 -> "Update Link Context"
-                            noteTitle.isNotBlank() || noteText.lines().size > 1 -> "Save Link & Note"
                             else -> "Save Link"
                         }
                         Text(

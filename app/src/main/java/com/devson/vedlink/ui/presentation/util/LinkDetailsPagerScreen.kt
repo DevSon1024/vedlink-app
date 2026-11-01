@@ -178,7 +178,9 @@ fun LinkDetailsPagerScreen(
                 },
                 onCreateStandaloneNote = { viewModel.createStandaloneNote() },
                 onScheduleReminder = { viewModel.scheduleReminder(it) },
-                onCheckLinkHealth = { viewModel.checkLinkHealth() }
+                onCheckLinkHealth = { viewModel.checkLinkHealth() },
+                onToggleFavorite = { viewModel.toggleFavorite() },
+                onEditTitleAndDescription = { title, desc -> viewModel.updateTitleAndDescription(title, desc) }
             )
         }
 

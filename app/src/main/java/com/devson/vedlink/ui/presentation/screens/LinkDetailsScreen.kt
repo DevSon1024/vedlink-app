@@ -116,7 +116,9 @@ fun LinkDetailsScreen(
     onUrlCardClick: () -> Unit = {},
     onCreateStandaloneNote: () -> Unit = {},
     onScheduleReminder: (Long) -> Unit = {},
-    onCheckLinkHealth: () -> Unit = {}
+    onCheckLinkHealth: () -> Unit = {},
+    onToggleFavorite: () -> Unit = {},
+    onEditTitleAndDescription: (String, String?) -> Unit = { _, _ -> }
 ) {
     val context = LocalContext.current
     val clipboardManager = LocalClipboardManager.current
@@ -132,6 +134,7 @@ fun LinkDetailsScreen(
     // Dialog states
     var showDeleteConfirmDialog by remember { mutableStateOf(false) }
     var showEditUrlDialog by remember { mutableStateOf(false) }
+    var showEditTitleDescDialog by remember { mutableStateOf(false) }
     var showReminderDialog by remember { mutableStateOf(false) }
     var showAddTagDialog by remember { mutableStateOf(false) }
     var showFullTitleDialog by remember { mutableStateOf(false) }
@@ -250,6 +253,26 @@ fun LinkDetailsScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
+                    // 0. Favorite Button
+                    val isFavorite = link.isFavorite
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = if (isFavorite) MaterialTheme.colorScheme.tertiaryContainer else buttonContainerColor,
+                        modifier = Modifier.size(42.dp)
+                    ) {
+                        IconButton(
+                            onClick = onToggleFavorite,
+                            modifier = Modifier.fillMaxSize()
+                        ) {
+                            Icon(
+                                imageVector = if (isFavorite) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
+                                contentDescription = if (isFavorite) "Unfavorite" else "Favorite",
+                                tint = if (isFavorite) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                    }
+
                     // 1. Pin Button
                     val isPinned = link.isPinned
                     Surface(
@@ -1422,6 +1445,14 @@ fun LinkDetailsScreen(
                     }
                 )
                 ListItem(
+                    headlineContent = { Text("Edit Title & Description") },
+                    leadingContent = { Icon(Icons.Default.EditNote, contentDescription = null) },
+                    modifier = Modifier.clickable {
+                        showMoreSheet = false
+                        showEditTitleDescDialog = true
+                    }
+                )
+                ListItem(
                     headlineContent = { Text("Refresh Link Metadata") },
                     leadingContent = { Icon(Icons.Default.Refresh, contentDescription = null) },
                     modifier = Modifier.clickable {
@@ -1583,6 +1614,53 @@ fun LinkDetailsScreen(
             },
             dismissButton = {
                 TextButton(onClick = { showEditUrlDialog = false }) {
+                    Text("Cancel")
+                }
+            }
+        )
+    }
+
+    // 7b. Edit Title & Description Dialog
+    if (showEditTitleDescDialog) {
+        var titleInput by remember(link.title) { mutableStateOf(link.title ?: "") }
+        var descInput by remember(link.description) { mutableStateOf(link.description ?: "") }
+
+        AlertDialog(
+            onDismissRequest = { showEditTitleDescDialog = false },
+            title = { Text("Edit Title & Description") },
+            text = {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    OutlinedTextField(
+                        value = titleInput,
+                        onValueChange = { titleInput = it },
+                        label = { Text("Title") },
+                        modifier = Modifier.fillMaxWidth(),
+                        maxLines = 3
+                    )
+                    OutlinedTextField(
+                        value = descInput,
+                        onValueChange = { descInput = it },
+                        label = { Text("Description (Optional)") },
+                        modifier = Modifier.fillMaxWidth(),
+                        maxLines = 6
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        onEditTitleAndDescription(titleInput.trim(), descInput.trim().ifBlank { null })
+                        showEditTitleDescDialog = false
+                    }
+                ) {
+                    Text("Save")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showEditTitleDescDialog = false }) {
                     Text("Cancel")
                 }
             }

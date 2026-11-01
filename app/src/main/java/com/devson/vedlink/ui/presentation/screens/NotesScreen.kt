@@ -34,6 +34,8 @@ import kotlinx.coroutines.flow.collectLatest
 fun NotesScreen(
     isActive: Boolean = false,
     onUpdateTopBarConfig: (TopBarConfig) -> Unit = {},
+    noteIdToEdit: Long? = null,
+    onNoteEdited: () -> Unit = {},
     viewModel: NotesViewModel = hiltViewModel()
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -43,6 +45,16 @@ fun NotesScreen(
     var selectedNoteForEdit by remember { mutableStateOf<Note?>(null) }
     var showCreateNoteSheet by remember { mutableStateOf(false) }
     var showDeleteConfirmDialog by rememberSaveable { mutableStateOf(false) }
+
+    LaunchedEffect(noteIdToEdit, uiState.notes) {
+        if (noteIdToEdit != null && noteIdToEdit > 0L) {
+            val found = uiState.notes.firstOrNull { it.id == noteIdToEdit }
+            if (found != null) {
+                selectedNoteForEdit = found
+                onNoteEdited()
+            }
+        }
+    }
 
     // Bulk action dialogs
     var showBulkTagDialog by rememberSaveable { mutableStateOf(false) }

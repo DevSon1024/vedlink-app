@@ -430,6 +430,19 @@ class LinkDetailsViewModel @Inject constructor(
         }
     }
 
+    fun updateTitleAndDescription(newTitle: String, newDescription: String?) {
+        val currentLink = _uiState.value.link ?: return
+        val updated = currentLink.copy(
+            title = newTitle.trim().ifBlank { currentLink.title },
+            description = newDescription?.trim()?.ifBlank { null },
+            updatedAt = System.currentTimeMillis()
+        )
+        viewModelScope.launch {
+            updateLinkUseCase(updated)
+            _uiState.update { it.copy(link = updated) }
+        }
+    }
+
     fun showQrCodeDialog(show: Boolean) {
         _uiState.update { it.copy(showQrCodeDialog = show) }
     }

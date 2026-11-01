@@ -30,7 +30,9 @@ fun NavGraph(
     pagerState: PagerState,
     onNavigateToDetails: (Int) -> Unit,
     onShowNewFolderAction: (((() -> Unit)?) -> Unit),
-    onOpenAddLink: ((String?) -> Unit)? = null
+    onOpenAddLink: ((String?) -> Unit)? = null,
+    noteIdToEdit: Long? = null,
+    onNoteEdited: () -> Unit = {}
 ) {
     val scope = rememberCoroutineScope()
 
@@ -166,7 +168,9 @@ fun NavGraph(
                         )
                         2 -> NotesScreen(
                             isActive = isActive,
-                            onUpdateTopBarConfig = onUpdateConfig
+                            onUpdateTopBarConfig = onUpdateConfig,
+                            noteIdToEdit = noteIdToEdit,
+                            onNoteEdited = onNoteEdited
                         )
                         3 -> LibraryScreen(
                             isActive = isActive,

@@ -36,4 +36,10 @@ data class RecognizedCapture(
 
     val isNoteOnly: Boolean
         get() = type == CaptureType.PLAIN_TEXT && urls.isEmpty()
+
+    val isPureUrl: Boolean
+        get() = type == CaptureType.SINGLE_URL && contextText.isBlank()
+
+    val isUrlWithText: Boolean
+        get() = type == CaptureType.TEXT_AND_URL
 }

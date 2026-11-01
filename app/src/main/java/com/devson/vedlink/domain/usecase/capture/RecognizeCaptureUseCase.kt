@@ -8,8 +8,11 @@ import javax.inject.Singleton
 
 @Singleton
 class RecognizeCaptureUseCase @Inject constructor(
-    private val linkExtractor: LinkExtractor
+    private val classifyInputUseCase: ClassifyInputUseCase
 ) {
+    // Secondary constructor for backward compatibility with test fakes
+    constructor(linkExtractor: LinkExtractor) : this(ClassifyInputUseCase(linkExtractor))
+
     operator fun invoke(
         rawText: String,
         sharedTitle: String? = null,
@@ -17,7 +20,7 @@ class RecognizeCaptureUseCase @Inject constructor(
     ): RecognizedCapture {
         val trimmed = rawText.trim()
 
-        if (mediaUris.isNotEmpty() && trimmed.isBlank()) {
+        if (trimmed.isBlank() && mediaUris.isNotEmpty()) {
             return RecognizedCapture(
                 rawInput = rawText,
                 type = CaptureType.MEDIA_URI,
@@ -34,66 +37,62 @@ class RecognizeCaptureUseCase @Inject constructor(
             )
         }
 
-        val extractedUrls = linkExtractor.extractUrls(trimmed)
+        val classification = classifyInputUseCase(
+            rawText = rawText,
+            subject = sharedTitle,
+            mediaUris = mediaUris
+        )
 
-        return when {
-            extractedUrls.isEmpty() -> {
-                // No URLs detected: plain text note
-                val lines = trimmed.lines().map { it.trim() }.filter { it.isNotBlank() }
-                val firstLine = lines.firstOrNull() ?: ""
-                val suggestedTitle = when {
-                    !sharedTitle.isNullOrBlank() -> sharedTitle.trim()
-                    firstLine.length <= 60 && lines.size > 1 -> firstLine
-                    firstLine.length <= 60 -> firstLine
-                    else -> firstLine.take(50).trimEnd() + "..."
+        return when (classification) {
+            is InputClassification.PureUrl -> RecognizedCapture(
+                rawInput = rawText,
+                type = CaptureType.SINGLE_URL,
+                urls = listOf(classification.url),
+                primaryUrl = classification.url,
+                contextText = "",
+                sharedTitle = classification.automatedTitle,
+                mediaUris = mediaUris
+            )
+            is InputClassification.UrlWithText -> RecognizedCapture(
+                rawInput = rawText,
+                type = CaptureType.TEXT_AND_URL,
+                urls = listOf(classification.url),
+                primaryUrl = classification.url,
+                contextText = classification.userNotes,
+                sharedTitle = classification.suggestedTitle,
+                mediaUris = mediaUris
+            )
+            is InputClassification.PlainText -> RecognizedCapture(
+                rawInput = rawText,
+                type = CaptureType.PLAIN_TEXT,
+                contextText = classification.content,
+                sharedTitle = classification.suggestedTitle,
+                mediaUris = mediaUris
+            )
+            is InputClassification.MultipleUrls -> RecognizedCapture(
+                rawInput = rawText,
+                type = CaptureType.MULTIPLE_URLS,
+                urls = classification.urls,
+                primaryUrl = classification.urls.firstOrNull(),
+                contextText = classification.remainingText,
+                sharedTitle = classification.suggestedTitle,
+                mediaUris = mediaUris
+            )
+            is InputClassification.Empty -> {
+                if (mediaUris.isNotEmpty()) {
+                    RecognizedCapture(
+                        rawInput = rawText,
+                        type = CaptureType.MEDIA_URI,
+                        mediaUris = mediaUris,
+                        sharedTitle = sharedTitle
+                    )
+                } else {
+                    RecognizedCapture(
+                        rawInput = "",
+                        type = CaptureType.EMPTY,
+                        sharedTitle = sharedTitle
+                    )
                 }
-
-                RecognizedCapture(
-                    rawInput = rawText,
-                    type = CaptureType.PLAIN_TEXT,
-                    contextText = trimmed,
-                    sharedTitle = suggestedTitle,
-                    mediaUris = mediaUris
-                )
-            }
-            extractedUrls.size == 1 -> {
-                val singleUrl = extractedUrls[0]
-                val urlWithoutScheme = singleUrl.removePrefix("https://").removePrefix("http://")
-
-                val remaining = trimmed
-                    .replace(singleUrl, "", ignoreCase = true)
-                    .replace(urlWithoutScheme, "", ignoreCase = true)
-                    .trim()
-
-                val type = if (remaining.isBlank()) CaptureType.SINGLE_URL else CaptureType.TEXT_AND_URL
-
-                RecognizedCapture(
-                    rawInput = rawText,
-                    type = type,
-                    urls = listOf(singleUrl),
-                    primaryUrl = singleUrl,
-                    contextText = remaining,
-                    sharedTitle = sharedTitle?.takeIf { !it.startsWith("http") },
-                    mediaUris = mediaUris
-                )
-            }
-            else -> {
-                // Multiple URLs detected
-                var remaining = trimmed
-                extractedUrls.forEach { u ->
-                    val noScheme = u.removePrefix("https://").removePrefix("http://")
-                    remaining = remaining.replace(u, "", ignoreCase = true).replace(noScheme, "", ignoreCase = true)
-                }
-
-                RecognizedCapture(
-                    rawInput = rawText,
-                    type = CaptureType.MULTIPLE_URLS,
-                    urls = extractedUrls,
-                    primaryUrl = extractedUrls.firstOrNull(),
-                    contextText = remaining.trim(),
-                    sharedTitle = sharedTitle?.takeIf { !it.startsWith("http") },
-                    mediaUris = mediaUris
-                )
             }
         }
     }
