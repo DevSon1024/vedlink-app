@@ -175,7 +175,9 @@ fun LinkDetailsPagerScreen(
                             fileName = activeLink.title ?: "image"
                         )
                     }
-                }
+                },
+                onCreateStandaloneNote = { viewModel.createStandaloneNote() },
+                onScheduleReminder = { viewModel.scheduleReminder(it) }
             )
         }
 

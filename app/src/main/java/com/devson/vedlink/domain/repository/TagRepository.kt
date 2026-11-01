@@ -8,6 +8,7 @@ interface TagRepository {
     fun getAllTags(): Flow<List<Tag>>
     suspend fun getTagById(id: Long): Tag?
     suspend fun getTagByName(name: String): Tag?
+    fun searchTags(query: String): Flow<List<Tag>>
     suspend fun insertTag(tag: Tag): Long
     suspend fun updateTag(tag: Tag)
     suspend fun deleteTag(tag: Tag)

@@ -388,7 +388,7 @@ fun HomeScreen(
         if (showCreateNoteSheet) {
             NoteEditorBottomSheet(
                 onDismiss = { showCreateNoteSheet = false },
-                onSaveNote = { title, content, isPinned, _, colorHex, checklists ->
+                onSaveNote = { title, content, isPinned, _, colorHex, checklists, _, _ ->
                     viewModel.createNote(
                         title = title,
                         content = content,

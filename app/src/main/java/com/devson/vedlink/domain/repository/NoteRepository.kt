@@ -16,6 +16,8 @@ interface NoteRepository {
     suspend fun deleteNote(note: Note)
     suspend fun deleteNoteById(id: Long)
     suspend fun softDeleteNote(id: Long)
+    fun getDeletedNotes(): Flow<List<Note>>
+    suspend fun restoreNote(id: Long)
     suspend fun togglePin(id: Long, isPinned: Boolean)
     suspend fun toggleArchive(id: Long, isArchived: Boolean)
     suspend fun getNotesCount(): Int

@@ -46,6 +46,12 @@ interface NoteDao {
     @Query("UPDATE notes SET deletedAt = :deletedAt WHERE id = :id")
     suspend fun softDeleteNote(id: Long, deletedAt: Long)
 
+    @Query("SELECT * FROM notes WHERE deletedAt IS NOT NULL ORDER BY deletedAt DESC")
+    fun getDeletedNotes(): Flow<List<NoteEntity>>
+
+    @Query("UPDATE notes SET deletedAt = NULL, updatedAt = :updatedAt WHERE id = :id")
+    suspend fun restoreNote(id: Long, updatedAt: Long)
+
     @Query("UPDATE notes SET isPinned = :isPinned, updatedAt = :updatedAt WHERE id = :id")
     suspend fun togglePin(id: Long, isPinned: Boolean, updatedAt: Long)
 

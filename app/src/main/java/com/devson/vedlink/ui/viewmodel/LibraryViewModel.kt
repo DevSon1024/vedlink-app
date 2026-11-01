@@ -2,25 +2,18 @@ package com.devson.vedlink.ui.viewmodel
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.devson.vedlink.domain.model.Folder
-import com.devson.vedlink.domain.model.Link
-import com.devson.vedlink.domain.model.Note
-import com.devson.vedlink.domain.model.Tag
+import com.devson.vedlink.domain.model.*
 import com.devson.vedlink.domain.repository.FolderRepository
 import com.devson.vedlink.domain.repository.LinkRepository
 import com.devson.vedlink.domain.repository.NoteRepository
 import com.devson.vedlink.domain.repository.TagRepository
+import com.devson.vedlink.domain.usecase.EvaluatedSmartCollection
+import com.devson.vedlink.domain.usecase.GetSmartCollectionsUseCase
+import com.devson.vedlink.domain.usecase.ManageTagsUseCase
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
 import javax.inject.Inject
-
-data class SmartCollectionItem(
-    val id: String,
-    val title: String,
-    val count: Int,
-    val iconType: String // "articles", "videos", "code", "domains"
-)
 
 data class FolderWithCounts(
     val folder: Folder,
@@ -35,15 +28,16 @@ data class TagWithCount(
 
 data class LibraryUiState(
     val folders: List<FolderWithCounts> = emptyList(),
-    val smartCollections: List<SmartCollectionItem> = emptyList(),
+    val smartCollections: List<EvaluatedSmartCollection> = emptyList(),
     val tags: List<TagWithCount> = emptyList(),
     val totalFavorites: Int = 0,
     val totalArchived: Int = 0,
     val totalUnread: Int = 0,
-    val selectedFolder: Folder? = null,
+    val trashNotesCount: Int = 0,
+    val trashNotes: List<Note> = emptyList(),
     val selectedCollectionId: String? = null,
-    val filteredLinks: List<Link> = emptyList(),
-    val filteredNotes: List<Note> = emptyList(),
+    val selectedCollectionTitle: String? = null,
+    val selectedCollectionItems: List<LibraryItem> = emptyList(),
     val isLoading: Boolean = false
 )
 
@@ -57,7 +51,9 @@ class LibraryViewModel @Inject constructor(
     private val folderRepository: FolderRepository,
     private val linkRepository: LinkRepository,
     private val noteRepository: NoteRepository,
-    private val tagRepository: TagRepository
+    private val tagRepository: TagRepository,
+    private val getSmartCollectionsUseCase: GetSmartCollectionsUseCase,
+    private val manageTagsUseCase: ManageTagsUseCase
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(LibraryUiState(isLoading = true))
@@ -66,62 +62,37 @@ class LibraryViewModel @Inject constructor(
     private val _uiEvent = MutableSharedFlow<LibraryUiEvent>()
     val uiEvent: SharedFlow<LibraryUiEvent> = _uiEvent.asSharedFlow()
 
-    private val _allLinks = MutableStateFlow<List<Link>>(emptyList())
-    private val _allNotes = MutableStateFlow<List<Note>>(emptyList())
-    private val _allFolders = MutableStateFlow<List<Folder>>(emptyList())
-    private val _allTags = MutableStateFlow<List<Tag>>(emptyList())
+    private val _selectedCollectionId = MutableStateFlow<String?>(null)
 
     init {
         observeLibraryData()
+        observeSelectedCollection()
     }
 
     private fun observeLibraryData() {
         viewModelScope.launch {
-            combine(
+            val contentFlow = combine(
                 folderRepository.getAllFolders(),
                 linkRepository.getAllLinks(),
-                noteRepository.getAllNotes(),
-                tagRepository.getAllTags()
-            ) { folders: List<Folder>, links: List<Link>, notes: List<Note>, tags: List<Tag> ->
-                _allFolders.value = folders
-                _allLinks.value = links
-                _allNotes.value = notes
-                _allTags.value = tags
+                noteRepository.getAllNotes()
+            ) { folders, links, notes ->
+                Triple(folders, links, notes)
+            }
 
+            val metaFlow = combine(
+                noteRepository.getDeletedNotes(),
+                tagRepository.getAllTags(),
+                getSmartCollectionsUseCase.getSmartCollections()
+            ) { deletedNotes, tags, smartCollections ->
+                Triple(deletedNotes, tags, smartCollections)
+            }
+
+            combine(contentFlow, metaFlow) { (folders, links, notes), (deletedNotes, tags, smartCollections) ->
                 val foldersWithCounts = folders.map { folder ->
                     val linkCount = links.count { it.folderId == folder.id }
                     val noteCount = notes.count { it.folderId == folder.id }
                     FolderWithCounts(folder, linkCount, noteCount)
                 }
-
-                // Compute Smart Collections
-                val articlesCount = links.count { l ->
-                    l.provider.isArticle ||
-                            l.url.contains("blog", ignoreCase = true) ||
-                            l.url.contains("article", ignoreCase = true)
-                }
-
-                val videosCount = links.count { l ->
-                    l.provider.isVideo ||
-                            l.url.contains("youtube.com", ignoreCase = true) ||
-                            l.url.contains("youtu.be", ignoreCase = true)
-                }
-
-                val codeCount = links.count { l ->
-                    l.provider.isCode ||
-                            l.url.contains("github.com", ignoreCase = true) ||
-                            l.url.contains("gitlab.com", ignoreCase = true) ||
-                            l.url.contains("gist.github.com", ignoreCase = true)
-                }
-
-                val distinctDomainsCount = links.mapNotNull { it.domain }.filter { it.isNotBlank() }.distinct().size
-
-                val smartCollections = listOf(
-                    SmartCollectionItem("articles", "Articles & Reading", articlesCount, "articles"),
-                    SmartCollectionItem("videos", "Videos & Media", videosCount, "videos"),
-                    SmartCollectionItem("code", "Code & Repositories", codeCount, "code"),
-                    SmartCollectionItem("domains", "Domains Hub", distinctDomainsCount, "domains")
-                )
 
                 // Tags with counts
                 val tagsWithCounts = tags.map { tag ->
@@ -141,15 +112,60 @@ class LibraryViewModel @Inject constructor(
                     totalFavorites = favoritesCount,
                     totalArchived = archivedCount,
                     totalUnread = unreadCount,
+                    trashNotesCount = deletedNotes.size,
+                    trashNotes = deletedNotes,
+                    selectedCollectionId = _selectedCollectionId.value,
                     isLoading = false
                 )
             }.catch { e ->
                 _uiState.update { it.copy(isLoading = false) }
                 _uiEvent.emit(LibraryUiEvent.ShowError(e.message ?: "Failed to load library"))
             }.collect { state ->
-                _uiState.value = state
+                _uiState.update { current ->
+                    state.copy(
+                        selectedCollectionId = current.selectedCollectionId,
+                        selectedCollectionTitle = current.selectedCollectionTitle,
+                        selectedCollectionItems = current.selectedCollectionItems
+                    )
+                }
             }
         }
+    }
+
+    private fun observeSelectedCollection() {
+        viewModelScope.launch {
+            _selectedCollectionId.collectLatest { collectionId ->
+                if (collectionId == null) {
+                    _uiState.update { it.copy(selectedCollectionId = null, selectedCollectionTitle = null, selectedCollectionItems = emptyList()) }
+                } else {
+                    val title = DefaultSmartCollections.ALL.find { it.id == collectionId }?.title
+                        ?: when (collectionId) {
+                            "favorites" -> "Favorites"
+                            "archived" -> "Archived"
+                            "unread" -> "Unread"
+                            else -> "Smart Collection"
+                        }
+
+                    getSmartCollectionsUseCase.getItemsForCollection(collectionId).collectLatest { items ->
+                        _uiState.update {
+                            it.copy(
+                                selectedCollectionId = collectionId,
+                                selectedCollectionTitle = title,
+                                selectedCollectionItems = items
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    fun selectCollection(collectionId: String?) {
+        _selectedCollectionId.value = collectionId
+    }
+
+    fun clearSelectedCollection() {
+        _selectedCollectionId.value = null
     }
 
     fun createFolder(name: String) {
@@ -195,26 +211,85 @@ class LibraryViewModel @Inject constructor(
         }
     }
 
-    fun createTag(name: String) {
-        val clean = name.trim().lowercase()
-        if (clean.isBlank()) return
+    fun createTag(name: String, colorHex: Int? = null) {
         viewModelScope.launch {
-            try {
-                tagRepository.insertTag(Tag(name = clean))
-                _uiEvent.emit(LibraryUiEvent.ShowSuccess("Tag #$clean created"))
-            } catch (e: Exception) {
-                _uiEvent.emit(LibraryUiEvent.ShowError(e.message ?: "Failed to create tag"))
-            }
+            manageTagsUseCase.createTag(name, colorHex)
+                .onSuccess { tag ->
+                    _uiEvent.emit(LibraryUiEvent.ShowSuccess("Tag #${tag.name} created"))
+                }
+                .onFailure { e ->
+                    _uiEvent.emit(LibraryUiEvent.ShowError(e.message ?: "Failed to create tag"))
+                }
+        }
+    }
+
+    fun renameTag(tagId: Long, newName: String) {
+        viewModelScope.launch {
+            manageTagsUseCase.renameTag(tagId, newName)
+                .onSuccess { tag ->
+                    _uiEvent.emit(LibraryUiEvent.ShowSuccess("Tag renamed to #${tag.name}"))
+                }
+                .onFailure { e ->
+                    _uiEvent.emit(LibraryUiEvent.ShowError(e.message ?: "Failed to rename tag"))
+                }
+        }
+    }
+
+    fun changeTagColor(tagId: Long, colorHex: Int?) {
+        viewModelScope.launch {
+            manageTagsUseCase.changeTagColor(tagId, colorHex)
+                .onSuccess {
+                    _uiEvent.emit(LibraryUiEvent.ShowSuccess("Tag color updated"))
+                }
+                .onFailure { e ->
+                    _uiEvent.emit(LibraryUiEvent.ShowError(e.message ?: "Failed to update color"))
+                }
         }
     }
 
     fun deleteTag(tagId: Long) {
         viewModelScope.launch {
+            manageTagsUseCase.deleteTag(tagId)
+                .onSuccess {
+                    _uiEvent.emit(LibraryUiEvent.ShowSuccess("Tag deleted"))
+                }
+                .onFailure { e ->
+                    _uiEvent.emit(LibraryUiEvent.ShowError(e.message ?: "Failed to delete tag"))
+                }
+        }
+    }
+
+    // Trash operations
+    fun restoreNote(noteId: Long) {
+        viewModelScope.launch {
             try {
-                tagRepository.deleteTagById(tagId)
-                _uiEvent.emit(LibraryUiEvent.ShowSuccess("Tag deleted"))
+                noteRepository.restoreNote(noteId)
+                _uiEvent.emit(LibraryUiEvent.ShowSuccess("Note restored"))
             } catch (e: Exception) {
-                _uiEvent.emit(LibraryUiEvent.ShowError(e.message ?: "Failed to delete tag"))
+                _uiEvent.emit(LibraryUiEvent.ShowError(e.message ?: "Failed to restore note"))
+            }
+        }
+    }
+
+    fun permanentlyDeleteNote(noteId: Long) {
+        viewModelScope.launch {
+            try {
+                noteRepository.deleteNoteById(noteId)
+                _uiEvent.emit(LibraryUiEvent.ShowSuccess("Note permanently deleted"))
+            } catch (e: Exception) {
+                _uiEvent.emit(LibraryUiEvent.ShowError(e.message ?: "Failed to delete note"))
+            }
+        }
+    }
+
+    fun emptyTrash() {
+        viewModelScope.launch {
+            try {
+                val trash = _uiState.value.trashNotes
+                trash.forEach { noteRepository.deleteNoteById(it.id) }
+                _uiEvent.emit(LibraryUiEvent.ShowSuccess("Trash emptied (${trash.size} items)"))
+            } catch (e: Exception) {
+                _uiEvent.emit(LibraryUiEvent.ShowError(e.message ?: "Failed to empty trash"))
             }
         }
     }

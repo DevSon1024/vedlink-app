@@ -28,14 +28,17 @@ import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.devson.vedlink.domain.model.Folder
+import com.devson.vedlink.domain.model.LibraryItem
+import com.devson.vedlink.domain.model.Tag
+import com.devson.vedlink.domain.usecase.EvaluatedSmartCollection
 import com.devson.vedlink.ui.presentation.components.*
 import com.devson.vedlink.ui.viewmodel.FolderWithCounts
 import com.devson.vedlink.ui.viewmodel.LibraryUiEvent
 import com.devson.vedlink.ui.viewmodel.LibraryViewModel
-import com.devson.vedlink.ui.viewmodel.SmartCollectionItem
 import com.devson.vedlink.ui.viewmodel.TagWithCount
 import kotlinx.coroutines.flow.collectLatest
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun LibraryScreen(
     isActive: Boolean = false,
@@ -59,6 +62,12 @@ fun LibraryScreen(
 
     var showCreateTagDialog by rememberSaveable { mutableStateOf(false) }
     var tagNameInput by rememberSaveable { mutableStateOf("") }
+
+    var tagToManage by remember { mutableStateOf<Tag?>(null) }
+    var renameTagInput by rememberSaveable { mutableStateOf("") }
+    var showRenameTagDialog by rememberSaveable { mutableStateOf(false) }
+
+    var showTrashSheet by rememberSaveable { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
         viewModel.uiEvent.collectLatest { event ->
@@ -130,7 +139,7 @@ fun LibraryScreen(
                         icon = Icons.Outlined.Archive,
                         containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                         contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                        onClick = { onNavigateToSmartCollection("archived") },
+                        onClick = { viewModel.selectCollection("archived") },
                         modifier = Modifier.weight(1f)
                     )
                     LibraryHeroCard(
@@ -139,13 +148,13 @@ fun LibraryScreen(
                         icon = Icons.Outlined.MarkEmailUnread,
                         containerColor = Color(0xFFD1FAE5),
                         contentColor = Color(0xFF059669),
-                        onClick = { onNavigateToSmartCollection("unread") },
+                        onClick = { viewModel.selectCollection("unread") },
                         modifier = Modifier.weight(1f)
                     )
                 }
             }
 
-            // 2. Automatic Smart Collections
+            // 2. Automatic Rule-Based Smart Collections
             item {
                 Column(modifier = Modifier.fillMaxWidth()) {
                     Row(
@@ -186,7 +195,7 @@ fun LibraryScreen(
                                 rowItems.forEach { collection ->
                                     SmartCollectionCard(
                                         item = collection,
-                                        onClick = { onNavigateToSmartCollection(collection.id) },
+                                        onClick = { viewModel.selectCollection(collection.collection.id) },
                                         modifier = Modifier.weight(1f)
                                     )
                                 }
@@ -304,12 +313,67 @@ fun LibraryScreen(
                             items(uiState.tags) { tagWithCount ->
                                 VedLinkFilterChip(
                                     selected = false,
-                                    onClick = {},
+                                    onClick = { tagToManage = tagWithCount.tag },
                                     label = "#${tagWithCount.tag.name}",
                                     badgeCount = tagWithCount.count
                                 )
                             }
                         }
+                    }
+                }
+            }
+
+            // 5. Trash / Recently Deleted Section
+            item {
+                Surface(
+                    onClick = { showTrashSheet = true },
+                    shape = RoundedCornerShape(20.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(16.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Box(
+                                modifier = Modifier
+                                    .size(44.dp)
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.5f)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.DeleteSweep,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.error,
+                                    modifier = Modifier.size(22.dp)
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(12.dp))
+                            Column {
+                                Text(
+                                    text = "Recently Deleted (Trash)",
+                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    text = "${uiState.trashNotesCount} note(s) in trash",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+
+                        Icon(
+                            imageVector = Icons.Default.ChevronRight,
+                            contentDescription = "Open Trash",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                     }
                 }
             }
@@ -321,6 +385,221 @@ fun LibraryScreen(
                 .align(Alignment.BottomCenter)
                 .padding(bottom = 80.dp)
         )
+
+        // Smart Collection Items Modal Bottom Sheet
+        if (uiState.selectedCollectionId != null) {
+            ModalBottomSheet(
+                onDismissRequest = { viewModel.clearSelectedCollection() },
+                shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+                containerColor = MaterialTheme.colorScheme.surfaceContainerLowest
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp)
+                        .padding(bottom = 32.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column {
+                            Text(
+                                text = uiState.selectedCollectionTitle ?: "Collection",
+                                style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = "${uiState.selectedCollectionItems.size} items",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+
+                        IconButton(onClick = { viewModel.clearSelectedCollection() }) {
+                            Icon(Icons.Default.Close, contentDescription = "Close")
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(16.dp))
+
+                    if (uiState.selectedCollectionItems.isEmpty()) {
+                        VedLinkEmptyState(
+                            title = "No items in this collection",
+                            description = "Items matching this smart rule will appear here automatically.",
+                            icon = Icons.Outlined.FolderSpecial,
+                            modifier = Modifier.fillMaxWidth().height(220.dp)
+                        )
+                    } else {
+                        LazyColumn(
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                            modifier = Modifier.fillMaxWidth().heightIn(max = 420.dp)
+                        ) {
+                            items(uiState.selectedCollectionItems) { item ->
+                                when (item) {
+                                    is LibraryItem.LinkItem -> {
+                                        Surface(
+                                            shape = RoundedCornerShape(16.dp),
+                                            color = MaterialTheme.colorScheme.surfaceContainer,
+                                            modifier = Modifier.fillMaxWidth()
+                                        ) {
+                                            Row(
+                                                modifier = Modifier.padding(14.dp),
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Outlined.Link,
+                                                    contentDescription = null,
+                                                    tint = MaterialTheme.colorScheme.primary
+                                                )
+                                                Spacer(modifier = Modifier.width(12.dp))
+                                                Column(modifier = Modifier.weight(1f)) {
+                                                    Text(
+                                                        text = item.link.title ?: item.link.domain ?: "Link",
+                                                        style = MaterialTheme.typography.titleSmall,
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis
+                                                    )
+                                                    Text(
+                                                        text = item.link.url,
+                                                        style = MaterialTheme.typography.bodySmall,
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis,
+                                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                    is LibraryItem.NoteItem -> {
+                                        NoteCard(
+                                            note = item.note,
+                                            onClick = {},
+                                            onLongClick = {},
+                                            isSelected = false,
+                                            isSelectionMode = false
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Trash Viewer Modal Bottom Sheet
+        if (showTrashSheet) {
+            ModalBottomSheet(
+                onDismissRequest = { showTrashSheet = false },
+                shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+                containerColor = MaterialTheme.colorScheme.surfaceContainerLowest
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp)
+                        .padding(bottom = 32.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column {
+                            Text(
+                                text = "Recently Deleted (Trash)",
+                                style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = "${uiState.trashNotes.size} note(s)",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+
+                        if (uiState.trashNotes.isNotEmpty()) {
+                            TextButton(
+                                onClick = {
+                                    viewModel.emptyTrash()
+                                    showTrashSheet = false
+                                }
+                            ) {
+                                Text("Empty Trash", color = MaterialTheme.colorScheme.error)
+                            }
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(16.dp))
+
+                    if (uiState.trashNotes.isEmpty()) {
+                        VedLinkEmptyState(
+                            title = "Trash is empty",
+                            description = "No notes are currently in the trash.",
+                            icon = Icons.Outlined.DeleteSweep,
+                            modifier = Modifier.fillMaxWidth().height(220.dp)
+                        )
+                    } else {
+                        LazyColumn(
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                            modifier = Modifier.fillMaxWidth().heightIn(max = 420.dp)
+                        ) {
+                            items(uiState.trashNotes) { note ->
+                                Surface(
+                                    shape = RoundedCornerShape(16.dp),
+                                    color = MaterialTheme.colorScheme.surfaceContainer,
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(14.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = note.title.ifBlank { "Untitled Note" },
+                                                style = MaterialTheme.typography.titleSmall,
+                                                fontWeight = FontWeight.Bold
+                                            )
+                                            if (note.content.isNotBlank()) {
+                                                Text(
+                                                    text = note.content,
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    maxLines = 2,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                )
+                                            }
+                                        }
+
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            IconButton(onClick = { viewModel.restoreNote(note.id) }) {
+                                                Icon(
+                                                    imageVector = Icons.Outlined.Restore,
+                                                    contentDescription = "Restore",
+                                                    tint = MaterialTheme.colorScheme.primary
+                                                )
+                                            }
+                                            IconButton(onClick = { viewModel.permanentlyDeleteNote(note.id) }) {
+                                                Icon(
+                                                    imageVector = Icons.Default.Delete,
+                                                    contentDescription = "Delete Permanently",
+                                                    tint = MaterialTheme.colorScheme.error
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
 
         // Create Folder Dialog
         if (showCreateFolderDialog) {
@@ -458,6 +737,79 @@ fun LibraryScreen(
                 shape = RoundedCornerShape(24.dp)
             )
         }
+
+        // Tag Options / Management Dialog
+        tagToManage?.let { tag ->
+            AlertDialog(
+                onDismissRequest = { tagToManage = null },
+                title = { Text("#${tag.name}", fontWeight = FontWeight.Bold) },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(
+                            onClick = {
+                                renameTagInput = tag.name
+                                showRenameTagDialog = true
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text("Rename Tag")
+                        }
+
+                        OutlinedButton(
+                            onClick = {
+                                viewModel.deleteTag(tag.id)
+                                tagToManage = null
+                            },
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text("Delete Tag")
+                        }
+                    }
+                },
+                confirmButton = {
+                    TextButton(onClick = { tagToManage = null }) {
+                        Text("Close")
+                    }
+                }
+            )
+        }
+
+        // Rename Tag Dialog
+        if (showRenameTagDialog && tagToManage != null) {
+            AlertDialog(
+                onDismissRequest = { showRenameTagDialog = false },
+                title = { Text("Rename Tag", fontWeight = FontWeight.Bold) },
+                text = {
+                    OutlinedTextField(
+                        value = renameTagInput,
+                        onValueChange = { renameTagInput = it },
+                        label = { Text("Tag Name") },
+                        singleLine = true,
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                },
+                confirmButton = {
+                    Button(
+                        onClick = {
+                            viewModel.renameTag(tagToManage!!.id, renameTagInput)
+                            showRenameTagDialog = false
+                            tagToManage = null
+                        },
+                        enabled = renameTagInput.isNotBlank(),
+                        shape = RoundedCornerShape(16.dp)
+                    ) {
+                        Text("Rename")
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { showRenameTagDialog = false }) {
+                        Text("Cancel")
+                    }
+                }
+            )
+        }
     }
 }
 
@@ -474,14 +826,13 @@ private fun LibraryHeroCard(
     Surface(
         onClick = onClick,
         shape = RoundedCornerShape(20.dp),
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)),
-        modifier = modifier.height(88.dp)
+        color = containerColor,
+        modifier = modifier.height(96.dp)
     ) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(12.dp),
+                .padding(14.dp),
             verticalArrangement = Arrangement.SpaceBetween
         ) {
             Row(
@@ -492,8 +843,8 @@ private fun LibraryHeroCard(
                 Box(
                     modifier = Modifier
                         .size(32.dp)
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(containerColor),
+                        .clip(CircleShape)
+                        .background(contentColor.copy(alpha = 0.15f)),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
@@ -522,15 +873,20 @@ private fun LibraryHeroCard(
 
 @Composable
 private fun SmartCollectionCard(
-    item: SmartCollectionItem,
+    item: EvaluatedSmartCollection,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val icon = when (item.iconType) {
+    val icon = when (item.collection.iconType) {
         "articles" -> Icons.Outlined.MenuBook
         "videos" -> Icons.Outlined.SmartDisplay
         "code" -> Icons.Outlined.Code
-        else -> Icons.Outlined.Language
+        "instagram" -> Icons.Outlined.CameraAlt
+        "calendar" -> Icons.Outlined.CalendarToday
+        "unread" -> Icons.Outlined.MarkEmailUnread
+        "star" -> Icons.Outlined.Star
+        "archive" -> Icons.Outlined.Archive
+        else -> Icons.Outlined.FolderSpecial
     }
 
     Surface(
@@ -565,7 +921,7 @@ private fun SmartCollectionCard(
 
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = item.title,
+                    text = item.collection.title,
                     style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
                     color = MaterialTheme.colorScheme.onSurface,
                     maxLines = 1,

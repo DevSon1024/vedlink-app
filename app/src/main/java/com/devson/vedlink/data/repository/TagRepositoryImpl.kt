@@ -31,6 +31,12 @@ class TagRepositoryImpl @Inject constructor(
         tagDao.getTagByName(name.trim())?.toDomain()
     }
 
+    override fun searchTags(query: String): Flow<List<Tag>> {
+        return tagDao.searchTags(query.trim())
+            .map { entities -> entities.map { it.toDomain() } }
+            .flowOn(Dispatchers.IO)
+    }
+
     override suspend fun insertTag(tag: Tag): Long = withContext(Dispatchers.IO) {
         tagDao.insertTag(tag.toEntity())
     }

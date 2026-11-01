@@ -42,6 +42,12 @@ class FolderRepositoryImpl @Inject constructor(
         }
     }
 
+    override fun searchFolders(query: String): Flow<List<Folder>> {
+        return folderDao.searchFolders(query.trim()).map { entities ->
+            entities.map { it.toDomain() }
+        }
+    }
+
     // Mapper extension functions
     private fun Folder.toEntity() = FolderEntity(
         id = id,

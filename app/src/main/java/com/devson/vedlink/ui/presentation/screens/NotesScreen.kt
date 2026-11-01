@@ -44,6 +44,10 @@ fun NotesScreen(
     var showCreateNoteSheet by remember { mutableStateOf(false) }
     var showDeleteConfirmDialog by rememberSaveable { mutableStateOf(false) }
 
+    // Bulk action dialogs
+    var showBulkTagDialog by rememberSaveable { mutableStateOf(false) }
+    var showBulkMoveFolderDialog by rememberSaveable { mutableStateOf(false) }
+
     // Multi-selection state
     var isSelectionMode by rememberSaveable { mutableStateOf(false) }
     var selectedNoteIdsList by rememberSaveable { mutableStateOf<List<Long>>(emptyList()) }
@@ -97,7 +101,14 @@ fun NotesScreen(
         }
     }
 
-    LaunchedEffect(isActive, isSelectionMode, selectedNoteIdsList, uiState.isArchivedView, uiState.layoutMode) {
+    LaunchedEffect(
+        isActive,
+        isSelectionMode,
+        selectedNoteIdsList,
+        uiState.isArchivedView,
+        uiState.isTrashView,
+        uiState.layoutMode
+    ) {
         if (!isActive) return@LaunchedEffect
         if (isSelectionMode) {
             onUpdateTopBarConfig(
@@ -115,22 +126,49 @@ fun NotesScreen(
                                 contentDescription = "Select all"
                             )
                         }
-                        IconButton(onClick = { viewModel.togglePinMultiple(selectedNoteIdsList) }) {
-                            Icon(Icons.Outlined.PushPin, contentDescription = "Pin")
+
+                        if (!uiState.isTrashView) {
+                            IconButton(onClick = { showBulkTagDialog = true }) {
+                                Icon(Icons.Outlined.Label, contentDescription = "Assign tag")
+                            }
+                            IconButton(onClick = { showBulkMoveFolderDialog = true }) {
+                                Icon(Icons.Outlined.Folder, contentDescription = "Move to folder")
+                            }
+                            IconButton(onClick = { viewModel.togglePinMultiple(selectedNoteIdsList) }) {
+                                Icon(Icons.Outlined.PushPin, contentDescription = "Pin")
+                            }
+                            IconButton(onClick = { viewModel.toggleArchiveMultiple(selectedNoteIdsList) }) {
+                                Icon(Icons.Outlined.Archive, contentDescription = "Archive")
+                            }
+                        } else {
+                            IconButton(onClick = {
+                                viewModel.restoreNotes(selectedNoteIdsList)
+                                exitSelectionMode()
+                            }) {
+                                Icon(Icons.Outlined.Restore, contentDescription = "Restore")
+                            }
                         }
-                        IconButton(onClick = { viewModel.toggleArchiveMultiple(selectedNoteIdsList) }) {
-                            Icon(Icons.Outlined.Archive, contentDescription = "Archive")
-                        }
+
                         IconButton(onClick = { showDeleteConfirmDialog = true }) {
-                            Icon(Icons.Default.Delete, contentDescription = "Delete", tint = MaterialTheme.colorScheme.error)
+                            Icon(
+                                Icons.Default.Delete,
+                                contentDescription = if (uiState.isTrashView) "Delete Permanently" else "Move to Trash",
+                                tint = MaterialTheme.colorScheme.error
+                            )
                         }
                     }
                 )
             )
         } else {
+            val titleText = when {
+                uiState.isTrashView -> "Trash (${uiState.deletedNotesCount})"
+                uiState.isArchivedView -> "Archived Notes"
+                else -> "Notes"
+            }
+
             onUpdateTopBarConfig(
                 TopBarConfig(
-                    title = if (uiState.isArchivedView) "Archived Notes" else "Notes",
+                    title = titleText,
                     actions = {
                         IconButton(onClick = { viewModel.toggleLayoutMode() }) {
                             Icon(
@@ -153,6 +191,21 @@ fun NotesScreen(
                                 tint = if (uiState.isArchivedView) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
+                        IconButton(onClick = { viewModel.toggleTrashView() }) {
+                            BadgedBox(
+                                badge = {
+                                    if (uiState.deletedNotesCount > 0) {
+                                        Badge { Text("${uiState.deletedNotesCount}") }
+                                    }
+                                }
+                            ) {
+                                Icon(
+                                    imageVector = if (uiState.isTrashView) Icons.Filled.DeleteSweep else Icons.Outlined.DeleteSweep,
+                                    contentDescription = "Trash",
+                                    tint = if (uiState.isTrashView) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
                     }
                 )
             )
@@ -174,7 +227,7 @@ fun NotesScreen(
             }
 
             // Tag Filter Chips Bar
-            if (!isSelectionMode && uiState.availableTags.isNotEmpty()) {
+            if (!isSelectionMode && uiState.availableTags.isNotEmpty() && !uiState.isTrashView) {
                 LazyRow(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -192,9 +245,9 @@ fun NotesScreen(
 
                     items(uiState.availableTags) { tag ->
                         VedLinkFilterChip(
-                            selected = uiState.selectedTag == tag,
-                            onClick = { viewModel.selectTag(tag) },
-                            label = "#$tag"
+                            selected = uiState.selectedTag == tag.name,
+                            onClick = { viewModel.selectTag(tag.name) },
+                            label = "#${tag.name}"
                         )
                     }
                 }
@@ -202,11 +255,21 @@ fun NotesScreen(
 
             // Main Content Area
             if (uiState.notes.isEmpty()) {
+                val emptyTitle = when {
+                    uiState.isTrashView -> "Trash is empty"
+                    uiState.isArchivedView -> "No archived notes"
+                    else -> "No notes yet"
+                }
+                val emptyDesc = when {
+                    uiState.isTrashView -> "Deleted notes will appear here before being permanently removed."
+                    uiState.isArchivedView -> "Notes you archive will appear here."
+                    else -> "Capture standalone notes, checklists, thoughts, and ideas."
+                }
                 VedLinkEmptyState(
-                    title = if (uiState.isArchivedView) "No archived notes" else "No notes yet",
-                    description = if (uiState.isArchivedView) "Notes you archive will appear here." else "Capture standalone notes, checklists, thoughts, and ideas without needing a URL.",
-                    icon = Icons.Outlined.NoteAdd,
-                    actionLabel = if (!uiState.isArchivedView) "Create First Note" else null,
+                    title = emptyTitle,
+                    description = emptyDesc,
+                    icon = if (uiState.isTrashView) Icons.Outlined.DeleteSweep else Icons.Outlined.NoteAdd,
+                    actionLabel = if (!uiState.isArchivedView && !uiState.isTrashView) "Create First Note" else null,
                     onActionClick = { showCreateNoteSheet = true },
                     modifier = Modifier.fillMaxSize()
                 )
@@ -221,7 +284,7 @@ fun NotesScreen(
                     modifier = Modifier.fillMaxSize()
                 ) {
                     // Pinned notes section
-                    if (uiState.pinnedNotes.isNotEmpty()) {
+                    if (uiState.pinnedNotes.isNotEmpty() && !uiState.isTrashView) {
                         item(span = StaggeredGridItemSpan.FullLine) {
                             Text(
                                 text = "PINNED",
@@ -265,7 +328,7 @@ fun NotesScreen(
                         }
                     }
 
-                    // Other notes section
+                    // Other notes / trash notes section
                     items(
                         items = uiState.otherNotes,
                         key = { "other-note-${it.id}" }
@@ -274,7 +337,7 @@ fun NotesScreen(
                             note = note,
                             onClick = {
                                 if (isSelectionMode) handleSelectionClick(note.id)
-                                else selectedNoteForEdit = note
+                                else if (!uiState.isTrashView) selectedNoteForEdit = note
                             },
                             onLongClick = { handleLongPress(note.id) },
                             isSelected = note.id in selectedNoteIds,
@@ -296,16 +359,22 @@ fun NotesScreen(
         if (showCreateNoteSheet) {
             NoteEditorBottomSheet(
                 note = null,
+                allTags = uiState.availableTags,
                 onDismiss = { showCreateNoteSheet = false },
-                onSaveNote = { title, content, isPinned, isArchived, colorHex, checklists ->
+                onSaveNote = { title, content, isPinned, isArchived, colorHex, checklists, tagIds, reminderTimeMillis ->
                     viewModel.createNote(
                         title = title,
                         content = content,
                         isPinned = isPinned,
                         isArchived = isArchived,
                         colorHex = colorHex,
-                        checklists = checklists
+                        checklists = checklists,
+                        tagIds = tagIds,
+                        reminderTimeMillis = reminderTimeMillis
                     )
+                },
+                onConvertToLink = { url, title, content ->
+                    viewModel.convertNoteToLink(url, title, content)
                 }
             )
         }
@@ -314,8 +383,9 @@ fun NotesScreen(
         selectedNoteForEdit?.let { noteToEdit ->
             NoteEditorBottomSheet(
                 note = noteToEdit,
+                allTags = uiState.availableTags,
                 onDismiss = { selectedNoteForEdit = null },
-                onSaveNote = { title, content, isPinned, isArchived, colorHex, checklists ->
+                onSaveNote = { title, content, isPinned, isArchived, colorHex, checklists, tagIds, reminderTimeMillis ->
                     viewModel.updateNote(
                         note = noteToEdit,
                         title = title,
@@ -323,22 +393,107 @@ fun NotesScreen(
                         isPinned = isPinned,
                         isArchived = isArchived,
                         colorHex = colorHex,
-                        checklists = checklists
+                        checklists = checklists,
+                        tagIds = tagIds,
+                        reminderTimeMillis = reminderTimeMillis
                     )
+                },
+                onConvertToLink = { url, title, content ->
+                    viewModel.convertNoteToLink(url, title, content)
+                }
+            )
+        }
+
+        // Bulk Tag Dialog
+        if (showBulkTagDialog) {
+            AlertDialog(
+                onDismissRequest = { showBulkTagDialog = false },
+                title = { Text("Assign Tag to Selected", fontWeight = FontWeight.Bold) },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("Select a tag to assign to ${selectedNoteIdsList.size} notes:")
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            items(uiState.availableTags) { tag ->
+                                FilterChip(
+                                    selected = false,
+                                    onClick = {
+                                        viewModel.bulkAssignTag(selectedNoteIdsList, tag.id)
+                                        showBulkTagDialog = false
+                                        exitSelectionMode()
+                                    },
+                                    label = { Text("#${tag.name}") }
+                                )
+                            }
+                        }
+                    }
+                },
+                confirmButton = {
+                    TextButton(onClick = { showBulkTagDialog = false }) {
+                        Text("Cancel")
+                    }
+                }
+            )
+        }
+
+        // Bulk Move Folder Dialog
+        if (showBulkMoveFolderDialog) {
+            AlertDialog(
+                onDismissRequest = { showBulkMoveFolderDialog = false },
+                title = { Text("Move to Folder", fontWeight = FontWeight.Bold) },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        TextButton(
+                            onClick = {
+                                viewModel.bulkMoveToFolder(selectedNoteIdsList, null)
+                                showBulkMoveFolderDialog = false
+                                exitSelectionMode()
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text("Remove from folder (No folder)")
+                        }
+
+                        uiState.folders.forEach { folder ->
+                            OutlinedButton(
+                                onClick = {
+                                    viewModel.bulkMoveToFolder(selectedNoteIdsList, folder.id)
+                                    showBulkMoveFolderDialog = false
+                                    exitSelectionMode()
+                                },
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(folder.name)
+                            }
+                        }
+                    }
+                },
+                confirmButton = {
+                    TextButton(onClick = { showBulkMoveFolderDialog = false }) {
+                        Text("Cancel")
+                    }
                 }
             )
         }
 
         // Delete Confirm Dialog
         if (showDeleteConfirmDialog) {
+            val isPermanent = uiState.isTrashView
             VedLinkConfirmDialog(
-                title = "Delete Notes",
-                message = "Are you sure you want to delete ${selectedNoteIdsList.size} selected note(s)? This cannot be undone.",
-                confirmButtonText = "Delete",
+                title = if (isPermanent) "Delete Permanently" else "Move to Trash",
+                message = if (isPermanent) {
+                    "Are you sure you want to permanently delete ${selectedNoteIdsList.size} selected note(s)? This cannot be undone."
+                } else {
+                    "Move ${selectedNoteIdsList.size} selected note(s) to Trash? You can restore them anytime from Trash."
+                },
+                confirmButtonText = if (isPermanent) "Delete Forever" else "Move to Trash",
                 isDestructive = true,
                 onConfirm = {
                     showDeleteConfirmDialog = false
-                    viewModel.deleteNotes(selectedNoteIdsList)
+                    if (isPermanent) {
+                        viewModel.permanentlyDeleteNotes(selectedNoteIdsList)
+                    } else {
+                        viewModel.deleteNotes(selectedNoteIdsList)
+                    }
                     exitSelectionMode()
                 },
                 onDismiss = { showDeleteConfirmDialog = false }

@@ -71,6 +71,16 @@ class NoteRepositoryImpl @Inject constructor(
         noteDao.softDeleteNote(id, System.currentTimeMillis())
     }
 
+    override fun getDeletedNotes(): Flow<List<Note>> {
+        return noteDao.getDeletedNotes()
+            .map { entities -> entities.map { it.toDomain() } }
+            .flowOn(Dispatchers.IO)
+    }
+
+    override suspend fun restoreNote(id: Long) = withContext(Dispatchers.IO) {
+        noteDao.restoreNote(id, System.currentTimeMillis())
+    }
+
     override suspend fun togglePin(id: Long, isPinned: Boolean) = withContext(Dispatchers.IO) {
         noteDao.togglePin(id, isPinned, System.currentTimeMillis())
     }

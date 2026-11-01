@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.devson.vedlink.data.preferences.ThemePreferences
 import com.devson.vedlink.data.worker.WorkManagerHelper
+import com.devson.vedlink.domain.model.Folder
 import com.devson.vedlink.domain.model.Link
 import com.devson.vedlink.domain.model.ScrapedMetadata
 import com.devson.vedlink.domain.usecase.*
@@ -24,7 +25,8 @@ class SavedLinksViewModel @Inject constructor(
     private val updateLinkUseCase: UpdateLinkUseCase,
     private val getAllTagsUseCase: GetAllTagsUseCase,
     private val workManagerHelper: WorkManagerHelper,
-    private val themePreferences: ThemePreferences
+    private val themePreferences: ThemePreferences,
+    getFoldersUseCase: com.devson.vedlink.domain.usecase.GetFoldersUseCase
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(SavedLinksUiState())
@@ -34,6 +36,9 @@ class SavedLinksViewModel @Inject constructor(
     val uiEvent: SharedFlow<SavedLinksUiEvent> = _uiEvent.asSharedFlow()
 
     val allTags: StateFlow<List<String>> = getAllTagsUseCase()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val folders: StateFlow<List<Folder>> = getFoldersUseCase()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     @OptIn(FlowPreview::class)
@@ -339,6 +344,39 @@ class SavedLinksViewModel @Inject constructor(
                 _uiEvent.emit(SavedLinksUiEvent.ShowSuccess(if (shouldArchive) "Archived selected links" else "Unarchived selected links"))
             } catch (e: Exception) {
                 _uiEvent.emit(SavedLinksUiEvent.ShowError(e.message ?: "Failed to update archive status"))
+            }
+        }
+    }
+
+    fun bulkAssignTag(linkIds: List<Int>, tag: String) {
+        viewModelScope.launch {
+            try {
+                val selected = _uiState.value.links.filter { it.id in linkIds }
+                selected.forEach { link ->
+                    val currentTags = link.tags.toMutableList()
+                    val clean = tag.trim().lowercase().removePrefix("#")
+                    if (!currentTags.contains(clean)) {
+                        currentTags.add(clean)
+                        updateLinkUseCase(link.copy(tags = currentTags, updatedAt = System.currentTimeMillis()))
+                    }
+                }
+                _uiEvent.emit(SavedLinksUiEvent.ShowSuccess("Assigned #$tag to ${linkIds.size} link(s)"))
+            } catch (e: Exception) {
+                _uiEvent.emit(SavedLinksUiEvent.ShowError(e.message ?: "Failed to assign tags"))
+            }
+        }
+    }
+
+    fun bulkMoveToFolder(linkIds: List<Int>, folderId: Int?) {
+        viewModelScope.launch {
+            try {
+                val selected = _uiState.value.links.filter { it.id in linkIds }
+                selected.forEach { link ->
+                    updateLinkUseCase(link.copy(folderId = folderId, updatedAt = System.currentTimeMillis()))
+                }
+                _uiEvent.emit(SavedLinksUiEvent.ShowSuccess("Moved ${linkIds.size} link(s) to folder"))
+            } catch (e: Exception) {
+                _uiEvent.emit(SavedLinksUiEvent.ShowError(e.message ?: "Failed to move links to folder"))
             }
         }
     }

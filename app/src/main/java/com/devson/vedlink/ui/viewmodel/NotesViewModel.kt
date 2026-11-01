@@ -2,8 +2,12 @@ package com.devson.vedlink.ui.viewmodel
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.devson.vedlink.data.reminder.ReminderScheduler
 import com.devson.vedlink.domain.model.ChecklistItem
+import com.devson.vedlink.domain.model.Folder
 import com.devson.vedlink.domain.model.Note
+import com.devson.vedlink.domain.model.Tag
+import com.devson.vedlink.domain.repository.FolderRepository
 import com.devson.vedlink.domain.repository.NoteRepository
 import com.devson.vedlink.domain.repository.TagRepository
 import com.devson.vedlink.domain.usecase.*
@@ -18,7 +22,12 @@ class NotesViewModel @Inject constructor(
     private val createNoteUseCase: CreateNoteUseCase,
     private val updateNoteUseCase: UpdateNoteUseCase,
     private val deleteNoteUseCase: DeleteNoteUseCase,
-    private val tagRepository: TagRepository
+    private val tagRepository: TagRepository,
+    private val manageTagsUseCase: ManageTagsUseCase,
+    private val manageChecklistUseCase: ManageChecklistUseCase,
+    private val reminderScheduler: ReminderScheduler,
+    private val saveLinkUseCase: SaveLinkUseCase,
+    private val folderRepository: FolderRepository
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(NotesUiState(isLoading = true))
@@ -30,6 +39,7 @@ class NotesViewModel @Inject constructor(
     private val _searchQuery = MutableStateFlow("")
     private val _selectedTag = MutableStateFlow<String?>(null)
     private val _isArchivedView = MutableStateFlow(false)
+    private val _isTrashView = MutableStateFlow(false)
     private val _layoutMode = MutableStateFlow("grid") // "grid" or "list"
 
     init {
@@ -40,29 +50,48 @@ class NotesViewModel @Inject constructor(
         viewModelScope.launch {
             combine(
                 noteRepository.getAllNotes(),
+                noteRepository.getDeletedNotes(),
                 tagRepository.getAllTags(),
+                folderRepository.getAllFolders(),
                 _searchQuery,
                 _selectedTag,
                 _isArchivedView,
+                _isTrashView,
                 _layoutMode
             ) { args: Array<Any?> ->
                 @Suppress("UNCHECKED_CAST")
-                val notes = args[0] as List<Note>
+                val activeNotes = args[0] as List<Note>
                 @Suppress("UNCHECKED_CAST")
-                val tags = args[1] as List<com.devson.vedlink.domain.model.Tag>
-                val query = args[2] as String
-                val tag = args[3] as String?
-                val isArchived = args[4] as Boolean
-                val layout = args[5] as String
+                val deletedNotes = args[1] as List<Note>
+                @Suppress("UNCHECKED_CAST")
+                val tags = args[2] as List<Tag>
+                @Suppress("UNCHECKED_CAST")
+                val folders = args[3] as List<Folder>
+                val query = args[4] as String
+                val tag = args[5] as String?
+                val isArchived = args[6] as Boolean
+                val isTrash = args[7] as Boolean
+                val layout = args[8] as String
 
-                val availableTagNames = tags.map { it.name }.distinct().sorted()
+                val notesPool = if (isTrash) deletedNotes else activeNotes
 
-                var filtered = notes.filter { it.isArchived == isArchived }
+                var filtered = if (isTrash) {
+                    notesPool
+                } else {
+                    notesPool.filter { it.isArchived == isArchived }
+                }
 
                 if (query.isNotBlank()) {
                     filtered = filtered.filter { n ->
                         n.title.contains(query, ignoreCase = true) ||
                                 n.content.contains(query, ignoreCase = true)
+                    }
+                }
+
+                if (tag != null) {
+                    filtered = filtered.filter { n ->
+                        n.title.contains(tag, ignoreCase = true) ||
+                                n.content.contains(tag, ignoreCase = true)
                     }
                 }
 
@@ -73,9 +102,12 @@ class NotesViewModel @Inject constructor(
                     notes = filtered,
                     pinnedNotes = pinned,
                     otherNotes = others,
-                    availableTags = availableTagNames,
+                    availableTags = tags,
+                    folders = folders,
+                    deletedNotesCount = deletedNotes.size,
                     layoutMode = layout,
                     isArchivedView = isArchived,
+                    isTrashView = isTrash,
                     searchQuery = query,
                     selectedTag = tag
                 )
@@ -89,8 +121,11 @@ class NotesViewModel @Inject constructor(
                         pinnedNotes = bundle.pinnedNotes,
                         otherNotes = bundle.otherNotes,
                         availableTags = bundle.availableTags,
+                        folders = bundle.folders,
+                        deletedNotesCount = bundle.deletedNotesCount,
                         layoutMode = bundle.layoutMode,
                         isArchivedView = bundle.isArchivedView,
+                        isTrashView = bundle.isTrashView,
                         searchQuery = bundle.searchQuery,
                         selectedTag = bundle.selectedTag,
                         isLoading = false
@@ -109,7 +144,13 @@ class NotesViewModel @Inject constructor(
     }
 
     fun toggleArchivedView() {
+        _isTrashView.value = false
         _isArchivedView.value = !_isArchivedView.value
+    }
+
+    fun toggleTrashView() {
+        _isArchivedView.value = false
+        _isTrashView.value = !_isTrashView.value
     }
 
     fun toggleLayoutMode() {
@@ -122,7 +163,9 @@ class NotesViewModel @Inject constructor(
         isPinned: Boolean = false,
         isArchived: Boolean = false,
         colorHex: Int? = null,
-        checklists: List<ChecklistItem> = emptyList()
+        checklists: List<ChecklistItem> = emptyList(),
+        tagIds: List<Long> = emptyList(),
+        reminderTimeMillis: Long? = null
     ) {
         viewModelScope.launch {
             val checklistTexts = checklists.map { it.text }
@@ -132,7 +175,19 @@ class NotesViewModel @Inject constructor(
                 isPinned = isPinned,
                 colorHex = colorHex,
                 checklistItems = checklistTexts
-            ).onSuccess {
+            ).onSuccess { createdNote ->
+                if (tagIds.isNotEmpty()) {
+                    manageTagsUseCase.assignTagsToNote(createdNote.id, tagIds)
+                }
+                if (reminderTimeMillis != null) {
+                    reminderScheduler.scheduleReminder(
+                        itemId = createdNote.id,
+                        itemType = "note",
+                        title = createdNote.title.ifBlank { "VedLink Note" },
+                        message = createdNote.content.take(100),
+                        timeMillis = reminderTimeMillis
+                    )
+                }
                 _uiEvent.emit(NotesUiEvent.ShowSuccess("Note created"))
             }.onFailure { e ->
                 _uiEvent.emit(NotesUiEvent.ShowError(e.message ?: "Failed to create note"))
@@ -147,7 +202,9 @@ class NotesViewModel @Inject constructor(
         isPinned: Boolean,
         isArchived: Boolean,
         colorHex: Int?,
-        checklists: List<ChecklistItem>
+        checklists: List<ChecklistItem>,
+        tagIds: List<Long> = emptyList(),
+        reminderTimeMillis: Long? = null
     ) {
         viewModelScope.launch {
             val updated = note.copy(
@@ -160,11 +217,41 @@ class NotesViewModel @Inject constructor(
             )
             updateNoteUseCase(updated)
                 .onSuccess {
+                    if (tagIds.isNotEmpty()) {
+                        manageTagsUseCase.assignTagsToNote(note.id, tagIds)
+                    }
+                    if (checklists.isNotEmpty()) {
+                        manageChecklistUseCase.reorderItems(checklists)
+                    }
+                    if (reminderTimeMillis != null) {
+                        reminderScheduler.scheduleReminder(
+                            itemId = note.id,
+                            itemType = "note",
+                            title = title.ifBlank { "VedLink Note" },
+                            message = content.take(100),
+                            timeMillis = reminderTimeMillis
+                        )
+                    }
                     _uiEvent.emit(NotesUiEvent.ShowSuccess("Note updated"))
                 }
                 .onFailure { e ->
                     _uiEvent.emit(NotesUiEvent.ShowError(e.message ?: "Failed to update note"))
                 }
+        }
+    }
+
+    fun convertNoteToLink(url: String, title: String, content: String) {
+        viewModelScope.launch {
+            val res = saveLinkUseCase(
+                url = url,
+                noteBodyMarkdown = content,
+                noteTitle = title
+            )
+            if (res.isSuccess) {
+                _uiEvent.emit(NotesUiEvent.ShowSuccess("Converted note to saved link"))
+            } else {
+                _uiEvent.emit(NotesUiEvent.ShowError("Failed to convert note to link"))
+            }
         }
     }
 
@@ -188,16 +275,44 @@ class NotesViewModel @Inject constructor(
 
     fun deleteNote(noteId: Long) {
         viewModelScope.launch {
-            deleteNoteUseCase(noteId)
-                .onSuccess { _uiEvent.emit(NotesUiEvent.ShowSuccess("Note deleted")) }
-                .onFailure { e -> _uiEvent.emit(NotesUiEvent.ShowError(e.message ?: "Failed to delete note")) }
+            noteRepository.softDeleteNote(noteId)
+            _uiEvent.emit(NotesUiEvent.ShowSuccess("Moved note to Trash"))
         }
     }
 
+    fun restoreNote(noteId: Long) {
+        viewModelScope.launch {
+            noteRepository.restoreNote(noteId)
+            _uiEvent.emit(NotesUiEvent.ShowSuccess("Note restored"))
+        }
+    }
+
+    fun permanentlyDeleteNote(noteId: Long) {
+        viewModelScope.launch {
+            deleteNoteUseCase(noteId)
+            _uiEvent.emit(NotesUiEvent.ShowSuccess("Note permanently deleted"))
+        }
+    }
+
+    // Bulk operations
     fun deleteNotes(noteIds: List<Long>) {
         viewModelScope.launch {
+            noteIds.forEach { noteRepository.softDeleteNote(it) }
+            _uiEvent.emit(NotesUiEvent.ShowSuccess("Moved ${noteIds.size} note(s) to Trash"))
+        }
+    }
+
+    fun restoreNotes(noteIds: List<Long>) {
+        viewModelScope.launch {
+            noteIds.forEach { noteRepository.restoreNote(it) }
+            _uiEvent.emit(NotesUiEvent.ShowSuccess("Restored ${noteIds.size} note(s)"))
+        }
+    }
+
+    fun permanentlyDeleteNotes(noteIds: List<Long>) {
+        viewModelScope.launch {
             noteIds.forEach { deleteNoteUseCase(it) }
-            _uiEvent.emit(NotesUiEvent.ShowSuccess("${noteIds.size} note(s) deleted"))
+            _uiEvent.emit(NotesUiEvent.ShowSuccess("Permanently deleted ${noteIds.size} note(s)"))
         }
     }
 
@@ -222,15 +337,37 @@ class NotesViewModel @Inject constructor(
             _uiEvent.emit(NotesUiEvent.ShowSuccess(if (shouldArchive) "Archived selected notes" else "Unarchived selected notes"))
         }
     }
+
+    fun bulkAssignTag(noteIds: List<Long>, tagId: Long) {
+        viewModelScope.launch {
+            noteIds.forEach { id ->
+                manageTagsUseCase.addTagToNote(id, tagId)
+            }
+            _uiEvent.emit(NotesUiEvent.ShowSuccess("Tag assigned to ${noteIds.size} note(s)"))
+        }
+    }
+
+    fun bulkMoveToFolder(noteIds: List<Long>, folderId: Int?) {
+        viewModelScope.launch {
+            val selected = _uiState.value.notes.filter { it.id in noteIds }
+            selected.forEach { note ->
+                updateNoteUseCase(note.copy(folderId = folderId, updatedAt = System.currentTimeMillis()))
+            }
+            _uiEvent.emit(NotesUiEvent.ShowSuccess("Moved ${noteIds.size} note(s) to folder"))
+        }
+    }
 }
 
 private data class NotesBundle(
     val notes: List<Note>,
     val pinnedNotes: List<Note>,
     val otherNotes: List<Note>,
-    val availableTags: List<String>,
+    val availableTags: List<Tag>,
+    val folders: List<Folder>,
+    val deletedNotesCount: Int,
     val layoutMode: String,
     val isArchivedView: Boolean,
+    val isTrashView: Boolean,
     val searchQuery: String,
     val selectedTag: String?
 )
@@ -239,9 +376,12 @@ data class NotesUiState(
     val notes: List<Note> = emptyList(),
     val pinnedNotes: List<Note> = emptyList(),
     val otherNotes: List<Note> = emptyList(),
-    val availableTags: List<String> = emptyList(),
+    val availableTags: List<Tag> = emptyList(),
+    val folders: List<Folder> = emptyList(),
+    val deletedNotesCount: Int = 0,
     val layoutMode: String = "grid",
     val isArchivedView: Boolean = false,
+    val isTrashView: Boolean = false,
     val searchQuery: String = "",
     val selectedTag: String? = null,
     val isLoading: Boolean = false

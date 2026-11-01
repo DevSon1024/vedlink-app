@@ -22,6 +22,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -42,9 +43,12 @@ fun SavedLinksScreen(
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val allTags by viewModel.allTags.collectAsStateWithLifecycle()
+    val folders by viewModel.folders.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
     var showDeleteDialog by rememberSaveable { mutableStateOf(false) }
     var showViewSettings by rememberSaveable { mutableStateOf(false) }
+    var showBulkTagDialog by rememberSaveable { mutableStateOf(false) }
+    var showBulkMoveFolderDialog by rememberSaveable { mutableStateOf(false) }
 
     // Selection mode state
     var isSelectionMode by rememberSaveable { mutableStateOf(false) }
@@ -121,6 +125,12 @@ fun SavedLinksScreen(
                             viewModel.toggleFavoriteMultiple(selectedLinksList)
                         }) {
                             Icon(Icons.Outlined.Star, contentDescription = "Favorite")
+                        }
+                        IconButton(onClick = { showBulkTagDialog = true }) {
+                            Icon(Icons.Outlined.Label, contentDescription = "Assign tag")
+                        }
+                        IconButton(onClick = { showBulkMoveFolderDialog = true }) {
+                            Icon(Icons.Outlined.Folder, contentDescription = "Move to folder")
                         }
                         IconButton(onClick = {
                             viewModel.togglePinMultiple(selectedLinksList)
@@ -431,6 +441,77 @@ fun SavedLinksScreen(
                 sortOrder = uiState.sortOrder,
                 onSortOrderChange = { viewModel.setSortOrder(it) },
                 onDismiss = { showViewSettings = false }
+            )
+        }
+
+        // Bulk Tag Dialog
+        if (showBulkTagDialog) {
+            AlertDialog(
+                onDismissRequest = { showBulkTagDialog = false },
+                title = { Text("Assign Tag to Selected", fontWeight = FontWeight.Bold) },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("Select a tag to assign to ${selectedLinksList.size} links:")
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            items(allTags) { tag ->
+                                FilterChip(
+                                    selected = false,
+                                    onClick = {
+                                        viewModel.bulkAssignTag(selectedLinksList, tag)
+                                        showBulkTagDialog = false
+                                        exitSelectionMode()
+                                    },
+                                    label = { Text("#$tag") }
+                                )
+                            }
+                        }
+                    }
+                },
+                confirmButton = {
+                    TextButton(onClick = { showBulkTagDialog = false }) {
+                        Text("Cancel")
+                    }
+                }
+            )
+        }
+
+        // Bulk Move Folder Dialog
+        if (showBulkMoveFolderDialog) {
+            AlertDialog(
+                onDismissRequest = { showBulkMoveFolderDialog = false },
+                title = { Text("Move to Folder", fontWeight = FontWeight.Bold) },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        TextButton(
+                            onClick = {
+                                viewModel.bulkMoveToFolder(selectedLinksList, null)
+                                showBulkMoveFolderDialog = false
+                                exitSelectionMode()
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text("Remove from folder (Root)")
+                        }
+
+                        folders.forEach { folder ->
+                            OutlinedButton(
+                                onClick = {
+                                    viewModel.bulkMoveToFolder(selectedLinksList, folder.id)
+                                    showBulkMoveFolderDialog = false
+                                    exitSelectionMode()
+                                },
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(folder.name)
+                            }
+                        }
+                    }
+                },
+                confirmButton = {
+                    TextButton(onClick = { showBulkMoveFolderDialog = false }) {
+                        Text("Cancel")
+                    }
+                }
             )
         }
     }

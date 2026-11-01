@@ -13,6 +13,9 @@ interface FolderDao {
     @Query("SELECT * FROM folders WHERE id = :id")
     suspend fun getFolderById(id: Int): FolderEntity?
 
+    @Query("SELECT * FROM folders WHERE name LIKE '%' || :query || '%' ORDER BY name ASC")
+    fun searchFolders(query: String): Flow<List<FolderEntity>>
+
     @Query("SELECT * FROM folders WHERE parentId = :parentId ORDER BY name ASC")
     fun getSubfolders(parentId: Int): Flow<List<FolderEntity>>
 

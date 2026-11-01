@@ -50,6 +50,8 @@ class LinkDetailsViewModel @Inject constructor(
     private val updateLinkUseCase: UpdateLinkUseCase,
     private val getAllTagsUseCase: GetAllTagsUseCase,
     private val workManagerHelper: WorkManagerHelper,
+    private val createNoteUseCase: com.devson.vedlink.domain.usecase.CreateNoteUseCase,
+    private val reminderScheduler: com.devson.vedlink.data.reminder.ReminderScheduler,
     getFoldersUseCase: GetFoldersUseCase
 ) : ViewModel() {
 
@@ -433,5 +435,28 @@ class LinkDetailsViewModel @Inject constructor(
                 readabilityText = null
             )
         }
+    }
+
+    fun createStandaloneNote() {
+        val link = _uiState.value.link ?: return
+        viewModelScope.launch {
+            createNoteUseCase(
+                title = _uiState.value.noteTitle.ifBlank { link.title ?: link.domain ?: "Note" },
+                content = _uiState.value.noteBodyMarkdown.ifBlank { "${link.url}\n\n${link.description ?: ""}" },
+                colorHex = link.accentColorHex,
+                isPinned = link.isPinned
+            )
+        }
+    }
+
+    fun scheduleReminder(timeMillis: Long) {
+        val link = _uiState.value.link ?: return
+        reminderScheduler.scheduleReminder(
+            itemId = link.id.toLong(),
+            itemType = "link",
+            title = link.title ?: link.domain ?: "VedLink Reminder",
+            message = link.description ?: link.url,
+            timeMillis = timeMillis
+        )
     }
 }

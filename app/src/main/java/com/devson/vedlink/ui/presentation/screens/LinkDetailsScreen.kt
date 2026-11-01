@@ -113,7 +113,9 @@ fun LinkDetailsScreen(
     onReadabilityClick: () -> Unit = {},
     onQrCodeClick: () -> Unit = {},
     onUpdateNotes: (String) -> Unit = onNoteBodyChange,
-    onUrlCardClick: () -> Unit = {}
+    onUrlCardClick: () -> Unit = {},
+    onCreateStandaloneNote: () -> Unit = {},
+    onScheduleReminder: (Long) -> Unit = {}
 ) {
     val context = LocalContext.current
     val clipboardManager = LocalClipboardManager.current
@@ -1329,6 +1331,17 @@ fun LinkDetailsScreen(
                 )
 
                 ListItem(
+                    headlineContent = { Text("Create Standalone Note") },
+                    supportingContent = { Text("Save this note independently in Notes tab") },
+                    leadingContent = { Icon(Icons.Default.Description, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
+                    modifier = Modifier.clickable {
+                        showMoreSheet = false
+                        onCreateStandaloneNote()
+                        Toast.makeText(context, "Created standalone note", Toast.LENGTH_SHORT).show()
+                    }
+                )
+
+                ListItem(
                     headlineContent = { Text("Delete") },
                     leadingContent = { Icon(Icons.Default.Delete, contentDescription = null, tint = MaterialTheme.colorScheme.error) },
                     modifier = Modifier.clickable {
@@ -1425,6 +1438,15 @@ fun LinkDetailsScreen(
                     Text("Select when you'd like to be reminded:")
                     OutlinedButton(
                         onClick = {
+                            val cal = Calendar.getInstance().apply {
+                                set(Calendar.HOUR_OF_DAY, 18)
+                                set(Calendar.MINUTE, 0)
+                                set(Calendar.SECOND, 0)
+                                if (timeInMillis <= System.currentTimeMillis()) {
+                                    add(Calendar.DAY_OF_YEAR, 1)
+                                }
+                            }
+                            onScheduleReminder(cal.timeInMillis)
                             Toast.makeText(context, "Reminder set for later today (6:00 PM)", Toast.LENGTH_SHORT).show()
                             showReminderDialog = false
                         },
@@ -1434,6 +1456,13 @@ fun LinkDetailsScreen(
                     }
                     OutlinedButton(
                         onClick = {
+                            val cal = Calendar.getInstance().apply {
+                                add(Calendar.DAY_OF_YEAR, 1)
+                                set(Calendar.HOUR_OF_DAY, 8)
+                                set(Calendar.MINUTE, 0)
+                                set(Calendar.SECOND, 0)
+                            }
+                            onScheduleReminder(cal.timeInMillis)
                             Toast.makeText(context, "Reminder set for tomorrow (8:00 AM)", Toast.LENGTH_SHORT).show()
                             showReminderDialog = false
                         },
@@ -1443,12 +1472,20 @@ fun LinkDetailsScreen(
                     }
                     OutlinedButton(
                         onClick = {
-                            Toast.makeText(context, "Reminder set for next Monday", Toast.LENGTH_SHORT).show()
+                            val cal = Calendar.getInstance().apply {
+                                add(Calendar.WEEK_OF_YEAR, 1)
+                                set(Calendar.DAY_OF_WEEK, Calendar.MONDAY)
+                                set(Calendar.HOUR_OF_DAY, 9)
+                                set(Calendar.MINUTE, 0)
+                                set(Calendar.SECOND, 0)
+                            }
+                            onScheduleReminder(cal.timeInMillis)
+                            Toast.makeText(context, "Reminder set for next Monday (9:00 AM)", Toast.LENGTH_SHORT).show()
                             showReminderDialog = false
                         },
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Text("Next week")
+                        Text("Next week (Monday 9:00 AM)")
                     }
                 }
             },

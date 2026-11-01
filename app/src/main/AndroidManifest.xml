@@ -5,6 +5,9 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
 
     <application
         android:name=".VedLinkApplication"
@@ -56,6 +59,27 @@
             android:name=".data.service.LinkSaveService"
             android:enabled="true"
             android:exported="false" />
+
+        <!-- Reminder Receiver -->
+        <receiver
+            android:name=".data.receiver.ReminderReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.devson.vedlink.ACTION_TRIGGER_REMINDER" />
+                <action android:name="com.devson.vedlink.ACTION_MARK_DONE" />
+            </intent-filter>
+        </receiver>
+
+        <!-- Boot Receiver for rescheduling reminders after reboot -->
+        <receiver
+            android:name=".data.receiver.BootReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </receiver>
 
         <!-- Register WorkManager -->
         <provider

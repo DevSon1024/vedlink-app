@@ -57,4 +57,15 @@ class ManageChecklistUseCase @Inject constructor(
             Result.failure(e)
         }
     }
+
+    suspend fun reorderItems(items: List<ChecklistItem>): Result<Unit> {
+        return try {
+            items.forEachIndexed { index, item ->
+                repository.updateChecklistItem(item.copy(position = index, updatedAt = System.currentTimeMillis()))
+            }
+            Result.success(Unit)
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
 }
