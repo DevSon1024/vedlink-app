@@ -3,10 +3,9 @@ package com.devson.vedlink.ui.presentation.components
 import androidx.compose.animation.*
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
@@ -40,7 +39,8 @@ fun ModernBoxedBottomNavBar(
     ModernBoxedBottomNavBar(
         currentRoute = currentRoute,
         isNavBarTransparent = false,
-        onNavigate = onNavigate
+        onNavigate = onNavigate,
+        onCaptureClick = {}
     )
 }
 
@@ -49,40 +49,45 @@ fun ModernBoxedBottomNavBar(
     currentRoute: String?,
     isNavBarTransparent: Boolean = false,
     onNavigate: (String) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onCaptureClick: () -> Unit = {}
 ) {
-    val items = remember {
+    val leftItems = remember {
         listOf(
             ModernNavItem(Screen.Home.route, "Home", Icons.Outlined.Home, Icons.Filled.Home),
-            ModernNavItem(Screen.SavedLinks.route, "Saved", Icons.Outlined.Bookmarks, Icons.Filled.Bookmarks),
-            ModernNavItem(Screen.Folders.route, "Folders", Icons.Outlined.Folder, Icons.Filled.Folder),
-            ModernNavItem(Screen.Favorites.route, "Favorites", Icons.Outlined.StarBorder, Icons.Filled.Star),
-            ModernNavItem(Screen.Settings.route, "Settings", Icons.Outlined.Settings, Icons.Filled.Settings)
+            ModernNavItem(Screen.SavedLinks.route, "Saved", Icons.Outlined.Bookmarks, Icons.Filled.Bookmarks)
+        )
+    }
+
+    val rightItems = remember {
+        listOf(
+            ModernNavItem(Screen.Notes.route, "Notes", Icons.Outlined.Description, Icons.Filled.Description),
+            ModernNavItem(Screen.Library.route, "Library", Icons.Outlined.FolderSpecial, Icons.Filled.FolderSpecial)
         )
     }
 
     val dockShape = RoundedCornerShape(32.dp)
     val backgroundColor = if (isNavBarTransparent) {
-        MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.85f)
+        MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.88f)
     } else {
-        MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.95f)
+        MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.96f)
     }
 
     Box(
         modifier = modifier
             .fillMaxWidth()
             .windowInsetsPadding(WindowInsets.navigationBars)
-            .padding(horizontal = 16.dp, vertical = 10.dp),
+            .padding(horizontal = 14.dp, vertical = 8.dp),
         contentAlignment = Alignment.Center
     ) {
         Surface(
             modifier = Modifier
                 .fillMaxWidth()
                 .shadow(
-                    elevation = 10.dp,
+                    elevation = 12.dp,
                     shape = dockShape,
                     ambientColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.08f),
-                    spotColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)
+                    spotColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)
                 ),
             shape = dockShape,
             color = backgroundColor,
@@ -95,12 +100,51 @@ fun ModernBoxedBottomNavBar(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 8.dp, vertical = 6.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                    .padding(horizontal = 6.dp, vertical = 6.dp),
+                horizontalArrangement = Arrangement.SpaceEvenly,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                items.forEach { item ->
+                // Left 2 items (Home, Saved)
+                leftItems.forEach { item ->
                     val isSelected = currentRoute == item.route
+                    ModernBoxedNavItem(
+                        item = item,
+                        isSelected = isSelected,
+                        onClick = {
+                            if (currentRoute != item.route) {
+                                onNavigate(item.route)
+                            }
+                        }
+                    )
+                }
+
+                // Prominent Center Capture Action (Does not overlap content or navigation)
+                Surface(
+                    onClick = onCaptureClick,
+                    shape = RoundedCornerShape(20.dp),
+                    color = MaterialTheme.colorScheme.primary,
+                    shadowElevation = 6.dp,
+                    modifier = Modifier
+                        .size(48.dp)
+                        .clip(RoundedCornerShape(20.dp))
+                ) {
+                    Box(
+                        modifier = Modifier.fillMaxSize(),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Add,
+                            contentDescription = "Capture Link or Note",
+                            tint = MaterialTheme.colorScheme.onPrimary,
+                            modifier = Modifier.size(24.dp)
+                        )
+                    }
+                }
+
+                // Right 2 items (Notes, Library)
+                rightItems.forEach { item ->
+                    val isSelected = currentRoute == item.route || 
+                        (item.route == Screen.Library.route && currentRoute in listOf(Screen.Folders.route, Screen.Favorites.route))
                     ModernBoxedNavItem(
                         item = item,
                         isSelected = isSelected,
@@ -151,7 +195,7 @@ private fun ModernBoxedNavItem(
     )
 
     val iconScale by animateFloatAsState(
-        targetValue = if (isSelected) 1.1f else 1.0f,
+        targetValue = if (isSelected) 1.08f else 1.0f,
         animationSpec = spring(
             dampingRatio = Spring.DampingRatioLowBouncy,
             stiffness = Spring.StiffnessMedium
@@ -160,7 +204,7 @@ private fun ModernBoxedNavItem(
     )
 
     val horizontalPadding by animateDpAsState(
-        targetValue = if (isSelected) 14.dp else 10.dp,
+        targetValue = if (isSelected) 12.dp else 8.dp,
         animationSpec = spring(
             dampingRatio = Spring.DampingRatioLowBouncy,
             stiffness = Spring.StiffnessMediumLow
@@ -171,14 +215,14 @@ private fun ModernBoxedNavItem(
     Surface(
         onClick = onClick,
         interactionSource = interactionSource,
-        shape = RoundedCornerShape(24.dp),
+        shape = RoundedCornerShape(22.dp),
         color = pillContainerColor,
         modifier = Modifier
             .height(48.dp)
-            .clip(RoundedCornerShape(24.dp))
+            .clip(RoundedCornerShape(22.dp))
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = horizontalPadding, vertical = 8.dp),
+            modifier = Modifier.padding(horizontal = horizontalPadding, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.Center
         ) {
@@ -186,7 +230,7 @@ private fun ModernBoxedNavItem(
                 imageVector = if (isSelected) item.selectedIcon else item.icon,
                 contentDescription = item.label,
                 modifier = Modifier
-                    .size(22.dp)
+                    .size(20.dp)
                     .scale(iconScale),
                 tint = contentColor
             )

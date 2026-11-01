@@ -98,7 +98,7 @@ class MainActivity : ComponentActivity() {
             }
             
             val palette = AppThemePalette.entries.getOrElse(colorSchemePref) {
-                AppThemePalette.CINEMATIC
+                AppThemePalette.BLUE
             }
 
             VedLinkTheme(
@@ -118,15 +118,14 @@ class MainActivity : ComponentActivity() {
                 var showAddTopicDialog by remember { mutableStateOf(false) }
                 var onNewFolderClickAction by remember { mutableStateOf<(() -> Unit)?>(null) }
 
-                val pagerState = rememberPagerState(pageCount = { 5 })
+                val pagerState = rememberPagerState(pageCount = { 4 })
                 var scrollJob by remember { mutableStateOf<Job?>(null) }
                 val mainPages = remember {
                     listOf(
                         Screen.Home.route,
                         Screen.SavedLinks.route,
-                        Screen.Folders.route,
-                        Screen.Favorites.route,
-                        Screen.Settings.route
+                        Screen.Notes.route,
+                        Screen.Library.route
                     )
                 }
 
@@ -163,9 +162,10 @@ class MainActivity : ComponentActivity() {
                             val showBottomBar = effectiveRoute in listOf(
                                 Screen.Home.route,
                                 Screen.SavedLinks.route,
+                                Screen.Notes.route,
+                                Screen.Library.route,
                                 Screen.Folders.route,
-                                Screen.Favorites.route,
-                                Screen.Settings.route
+                                Screen.Favorites.route
                             )
                             if (showBottomBar) {
                                 ModernBoxedBottomNavBar(
@@ -182,56 +182,13 @@ class MainActivity : ComponentActivity() {
                                                 pagerState.scrollToPage(targetIndex)
                                             }
                                         }
+                                    },
+                                    onCaptureClick = {
+                                        prefillAddUrl = null
+                                        showAddDialog = true
                                     }
                                 )
                             }
-                        },
-                        floatingActionButton = {
-                            // Show floating action button only on main grid screens
-                            val showFAB = effectiveRoute in listOf(
-                                Screen.Home.route,
-                                Screen.SavedLinks.route,
-                                Screen.Folders.route,
-                                Screen.Favorites.route
-                            )
-                            AnimatedVisibility(
-                                    visible = showFAB && !showAddDialog && !showAddTopicDialog,
-                                    enter = scaleIn(animationSpec = tween(durationMillis = 400)) + fadeIn(),
-                                    exit = scaleOut(animationSpec = tween(durationMillis = 300)) + fadeOut()
-                                ) {
-                                    ExpandableMultiFab(
-                                        onAddLinkClick = {
-                                            prefillAddUrl = null
-                                            showAddDialog = true
-                                        },
-                                        onQuickPasteClick = {
-                                            val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                                            val text = clipboard?.primaryClip?.let { clip ->
-                                                if (clip.itemCount > 0) clip.getItemAt(0)?.coerceToText(this@MainActivity)?.toString()?.trim() else null
-                                            }
-                                            val url = text?.let { raw ->
-                                                LinkExtractor().extractUrls(raw).firstOrNull() ?: if (raw.startsWith("http://") || raw.startsWith("https://")) raw else null
-                                            }
-                                            if (!url.isNullOrBlank()) {
-                                                scope.launch {
-                                                    saveLinkUseCase(url = url)
-                                                        .onSuccess {
-                                                            snackbarHostState.showSnackbar("Quick saved & unfurling: $url")
-                                                        }
-                                                        .onFailure { e ->
-                                                            snackbarHostState.showSnackbar("Error saving: ${e.message ?: "Failed to save"}")
-                                                        }
-                                                }
-                                            } else {
-                                                scope.launch {
-                                                    snackbarHostState.showSnackbar("No valid URL found on clipboard")
-                                                }
-                                            }
-                                        },
-                                        onAddTopicClick = { showAddTopicDialog = true },
-                                        onNewFolderClick = onNewFolderClickAction
-                                    )
-                                }
                         }
                     ) { paddingValues ->
                         Box(

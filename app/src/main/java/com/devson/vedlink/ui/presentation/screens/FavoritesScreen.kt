@@ -222,8 +222,10 @@ fun FavoritesScreen(
                     .padding(top = paddingValues.calculateTopPadding())
             ) {
                 if (uiState.favoriteLinks.isNotEmpty() && !isSelectionMode) {
-                    ItemCountSection(
-                        itemCount = uiState.favoriteLinks.size,
+                    Text(
+                        text = "${uiState.favoriteLinks.size} ${if (uiState.favoriteLinks.size == 1) "link" else "links"}",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
                     )
                 }
