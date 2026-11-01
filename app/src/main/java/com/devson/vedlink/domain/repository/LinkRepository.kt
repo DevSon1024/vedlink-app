@@ -21,6 +21,8 @@ interface LinkRepository {
     suspend fun toggleFavorite(id: Int, isFavorite: Boolean)
     suspend fun togglePin(linkId: Long, isPinned: Boolean, updatedAt: Long = System.currentTimeMillis())
     suspend fun updateMetadataState(id: Int, state: MetadataState)
+    suspend fun updateLinkHealth(linkId: Int, checkedAt: Long, status: String, code: Int?)
+    suspend fun updateCachedArticle(linkId: Int, content: String?, author: String?, readingTime: Int?)
     suspend fun getLinksCount(): Int
 }
 

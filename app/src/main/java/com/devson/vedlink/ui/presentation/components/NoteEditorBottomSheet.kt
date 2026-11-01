@@ -36,6 +36,8 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import coil.compose.AsyncImage
+import com.devson.vedlink.domain.model.Attachment
 import com.devson.vedlink.domain.model.ChecklistItem
 import com.devson.vedlink.domain.model.Note
 import com.devson.vedlink.domain.model.Tag
@@ -70,6 +72,7 @@ fun NoteEditorBottomSheet(
     initialChecklists: List<ChecklistItem> = emptyList(),
     allTags: List<Tag> = emptyList(),
     initialAssignedTags: List<Tag> = emptyList(),
+    initialAttachments: List<Attachment> = emptyList(),
     onDismiss: () -> Unit,
     onSaveNote: (
         title: String,
@@ -81,10 +84,57 @@ fun NoteEditorBottomSheet(
         tagIds: List<Long>,
         reminderTimeMillis: Long?
     ) -> Unit,
-    onConvertToLink: ((url: String, title: String, content: String) -> Unit)? = null
+    onConvertToLink: ((url: String, title: String, content: String) -> Unit)? = null,
+    onAddAttachment: ((uri: String, fileName: String, mimeType: String, fileSize: Long) -> Unit)? = null,
+    onRemoveAttachment: ((Attachment) -> Unit)? = null
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val context = LocalContext.current
+
+    // Attachments state
+    val attachments = remember {
+        mutableStateListOf<Attachment>().apply {
+            addAll(initialAttachments)
+        }
+    }
+
+    val safPickerLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
+        contract = androidx.activity.result.contract.ActivityResultContracts.OpenMultipleDocuments()
+    ) { uris ->
+        uris.forEach { uri ->
+            try {
+                context.contentResolver.takePersistableUriPermission(
+                    uri,
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION
+                )
+            } catch (ignored: Exception) {}
+
+            var fileName = "attachment"
+            var fileSize = 0L
+            val mimeType = context.contentResolver.getType(uri) ?: "application/octet-stream"
+
+            try {
+                context.contentResolver.query(uri, null, null, null, null)?.use { cursor ->
+                    val nameIdx = cursor.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME)
+                    val sizeIdx = cursor.getColumnIndex(android.provider.OpenableColumns.SIZE)
+                    if (cursor.moveToFirst()) {
+                        if (nameIdx != -1) fileName = cursor.getString(nameIdx) ?: "attachment"
+                        if (sizeIdx != -1) fileSize = cursor.getLong(sizeIdx)
+                    }
+                }
+            } catch (ignored: Exception) {}
+
+            val newAtt = Attachment(
+                noteId = note?.id ?: 0L,
+                uri = uri.toString(),
+                fileName = fileName,
+                mimeType = mimeType,
+                fileSize = fileSize
+            )
+            attachments.add(newAtt)
+            onAddAttachment?.invoke(uri.toString(), fileName, mimeType, fileSize)
+        }
+    }
 
     // Text field states preserving selection & cursor position
     var titleValue by remember { mutableStateOf(TextFieldValue(note?.title ?: "")) }
@@ -617,10 +667,137 @@ fun NoteEditorBottomSheet(
                             )
                         }
                     }
+                    item {
+                        IconButton(
+                            onClick = {
+                                safPickerLauncher.launch(
+                                    arrayOf("image/*", "application/pdf", "text/plain")
+                                )
+                            },
+                            modifier = Modifier.size(44.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.AttachFile,
+                                contentDescription = "Attach File",
+                                tint = if (attachments.isNotEmpty()) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                    }
                 }
             }
 
             Spacer(modifier = Modifier.height(8.dp))
+
+            // Attachments Preview Strip
+            if (attachments.isNotEmpty()) {
+                Text(
+                    text = "Attachments (${attachments.size})",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(modifier = Modifier.height(6.dp))
+                LazyRow(
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    items(attachments, key = { it.id.takeIf { id -> id > 0 } ?: it.uri }) { att ->
+                        val isImage = att.mimeType.startsWith("image/")
+                        val isPdf = att.mimeType == "application/pdf" || att.fileName.endsWith(".pdf", ignoreCase = true)
+                        val formattedSize = remember(att.fileSize) {
+                            when {
+                                att.fileSize <= 0 -> ""
+                                att.fileSize < 1024 -> "${att.fileSize} B"
+                                att.fileSize < 1024 * 1024 -> "${att.fileSize / 1024} KB"
+                                else -> String.format(Locale.US, "%.1f MB", att.fileSize.toFloat() / (1024 * 1024))
+                            }
+                        }
+
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            border = androidx.compose.foundation.BorderStroke(
+                                1.dp,
+                                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+                            ),
+                            modifier = Modifier.clickable {
+                                try {
+                                    val viewIntent = Intent(Intent.ACTION_VIEW).apply {
+                                        setDataAndType(Uri.parse(att.uri), att.mimeType)
+                                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                    }
+                                    context.startActivity(viewIntent)
+                                } catch (e: Exception) {
+                                    android.widget.Toast.makeText(
+                                        context,
+                                        "Cannot open file: inaccessible or deleted",
+                                        android.widget.Toast.LENGTH_SHORT
+                                    ).show()
+                                }
+                            }
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                if (isImage) {
+                                    AsyncImage(
+                                        model = att.uri,
+                                        contentDescription = att.fileName,
+                                        modifier = Modifier
+                                            .size(36.dp)
+                                            .clip(RoundedCornerShape(8.dp)),
+                                        contentScale = androidx.compose.ui.layout.ContentScale.Crop
+                                    )
+                                } else {
+                                    Icon(
+                                        imageVector = if (isPdf) Icons.Default.PictureAsPdf else Icons.Default.Description,
+                                        contentDescription = null,
+                                        tint = if (isPdf) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(28.dp)
+                                    )
+                                }
+
+                                Column(modifier = Modifier.widthIn(max = 140.dp)) {
+                                    Text(
+                                        text = att.fileName,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        fontWeight = FontWeight.Medium
+                                    )
+                                    if (formattedSize.isNotBlank()) {
+                                        Text(
+                                            text = formattedSize,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                }
+
+                                IconButton(
+                                    onClick = {
+                                        attachments.remove(att)
+                                        onRemoveAttachment?.invoke(att)
+                                    },
+                                    modifier = Modifier.size(24.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Close,
+                                        contentDescription = "Remove attachment",
+                                        modifier = Modifier.size(16.dp),
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+                Spacer(modifier = Modifier.height(8.dp))
+            }
 
             // Body / Markdown Content Input
             OutlinedTextField(

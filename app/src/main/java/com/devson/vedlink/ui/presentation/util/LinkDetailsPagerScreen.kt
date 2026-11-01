@@ -177,7 +177,8 @@ fun LinkDetailsPagerScreen(
                     }
                 },
                 onCreateStandaloneNote = { viewModel.createStandaloneNote() },
-                onScheduleReminder = { viewModel.scheduleReminder(it) }
+                onScheduleReminder = { viewModel.scheduleReminder(it) },
+                onCheckLinkHealth = { viewModel.checkLinkHealth() }
             )
         }
 
@@ -311,39 +312,137 @@ fun LinkDetailsPagerScreen(
 
         // Readability Mode Overlay
         if (uiState.isReadingModeActive && activeLink != null) {
+            val readerTheme = uiState.readerTheme
+            val readerFontSize = uiState.readerFontSize
+
+            val readerBg = when (readerTheme) {
+                com.devson.vedlink.ui.viewmodel.ReaderTheme.LIGHT -> androidx.compose.ui.graphics.Color(0xFFFFFFFF)
+                com.devson.vedlink.ui.viewmodel.ReaderTheme.DARK -> androidx.compose.ui.graphics.Color(0xFF121722)
+                com.devson.vedlink.ui.viewmodel.ReaderTheme.SEPIA -> androidx.compose.ui.graphics.Color(0xFFFBF0D9)
+            }
+
+            val readerTextColor = when (readerTheme) {
+                com.devson.vedlink.ui.viewmodel.ReaderTheme.LIGHT -> androidx.compose.ui.graphics.Color(0xFF1A1A1A)
+                com.devson.vedlink.ui.viewmodel.ReaderTheme.DARK -> androidx.compose.ui.graphics.Color(0xFFE2E8F0)
+                com.devson.vedlink.ui.viewmodel.ReaderTheme.SEPIA -> androidx.compose.ui.graphics.Color(0xFF3D2E1E)
+            }
+
+            val readerCardBg = when (readerTheme) {
+                com.devson.vedlink.ui.viewmodel.ReaderTheme.LIGHT -> androidx.compose.ui.graphics.Color(0xFFF1F5F9)
+                com.devson.vedlink.ui.viewmodel.ReaderTheme.DARK -> androidx.compose.ui.graphics.Color(0xFF1E293B)
+                com.devson.vedlink.ui.viewmodel.ReaderTheme.SEPIA -> androidx.compose.ui.graphics.Color(0xFFEFE2C5)
+            }
+
+            val scrollState = rememberScrollState()
+            val readingProgress = if (scrollState.maxValue > 0) {
+                scrollState.value.toFloat() / scrollState.maxValue.toFloat()
+            } else {
+                0f
+            }
+
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(MaterialTheme.colorScheme.background)
+                    .background(readerBg)
                     .windowInsetsPadding(WindowInsets.safeDrawing)
             ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(16.dp)
-                ) {
+                Column(modifier = Modifier.fillMaxSize()) {
+                    // Header Bar
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 8.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         IconButton(onClick = { viewModel.exitReadingMode() }) {
                             Icon(
                                 imageVector = Icons.Default.Close,
-                                contentDescription = "Exit Reading Mode"
+                                contentDescription = "Exit Reading Mode",
+                                tint = readerTextColor
                             )
                         }
-                        Text(
-                            text = "Reader View",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.primary
-                        )
-                        Spacer(modifier = Modifier.width(48.dp))
+
+                        // Theme switchers: Light, Sepia, Dark
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            FilterChip(
+                                selected = readerTheme == com.devson.vedlink.ui.viewmodel.ReaderTheme.LIGHT,
+                                onClick = { viewModel.setReaderTheme(com.devson.vedlink.ui.viewmodel.ReaderTheme.LIGHT) },
+                                label = { Text("Light", style = MaterialTheme.typography.labelSmall) }
+                            )
+                            FilterChip(
+                                selected = readerTheme == com.devson.vedlink.ui.viewmodel.ReaderTheme.SEPIA,
+                                onClick = { viewModel.setReaderTheme(com.devson.vedlink.ui.viewmodel.ReaderTheme.SEPIA) },
+                                label = { Text("Sepia", style = MaterialTheme.typography.labelSmall) }
+                            )
+                            FilterChip(
+                                selected = readerTheme == com.devson.vedlink.ui.viewmodel.ReaderTheme.DARK,
+                                onClick = { viewModel.setReaderTheme(com.devson.vedlink.ui.viewmodel.ReaderTheme.DARK) },
+                                label = { Text("Dark", style = MaterialTheme.typography.labelSmall) }
+                            )
+                        }
+
+                        // Open in external browser
+                        IconButton(
+                            onClick = {
+                                val intent = Intent(Intent.ACTION_VIEW, Uri.parse(activeLink.url)).apply {
+                                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                }
+                                context.startActivity(intent)
+                            }
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Download,
+                                contentDescription = "Open Original Link",
+                                tint = readerTextColor,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
                     }
 
-                    HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
+                    // Font Size Selector Bar
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 4.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "Text Size",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = readerTextColor.copy(alpha = 0.7f)
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            com.devson.vedlink.ui.viewmodel.ReaderFontSize.values().forEach { size ->
+                                AssistChip(
+                                    onClick = { viewModel.setReaderFontSize(size) },
+                                    label = {
+                                        Text(
+                                            text = size.label,
+                                            fontWeight = if (readerFontSize == size) FontWeight.Bold else FontWeight.Normal,
+                                            color = if (readerFontSize == size) MaterialTheme.colorScheme.primary else readerTextColor
+                                        )
+                                    }
+                                )
+                            }
+                        }
+                    }
 
+                    // Reading Progress Indicator
+                    LinearProgressIndicator(
+                        progress = { readingProgress },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(3.dp),
+                        color = MaterialTheme.colorScheme.primary,
+                        trackColor = readerCardBg
+                    )
+
+                    // Body Content or Loading / Fallback
                     if (uiState.isExtractingReaderText) {
                         Box(
                             modifier = Modifier
@@ -352,41 +451,145 @@ fun LinkDetailsPagerScreen(
                             contentAlignment = Alignment.Center
                         ) {
                             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                CircularProgressIndicator()
+                                CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
                                 Spacer(modifier = Modifier.height(16.dp))
                                 Text(
-                                    text = "Extracting article text...",
+                                    text = "Extracting article content...",
                                     style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    color = readerTextColor.copy(alpha = 0.7f)
                                 )
                             }
                         }
+                    } else if (uiState.readerError != null || uiState.readabilityText.isNullOrBlank()) {
+                        // Fallback UI for sites that block extraction or require JavaScript
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxWidth()
+                                .padding(24.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.Center
+                            ) {
+                                Surface(
+                                    color = readerCardBg,
+                                    shape = MaterialTheme.shapes.medium,
+                                    modifier = Modifier.padding(16.dp)
+                                ) {
+                                    Column(
+                                        modifier = Modifier.padding(20.dp),
+                                        horizontalAlignment = Alignment.CenterHorizontally
+                                    ) {
+                                        Text(
+                                            text = "Readable Content Unavailable",
+                                            style = MaterialTheme.typography.titleMedium,
+                                            fontWeight = FontWeight.Bold,
+                                            color = readerTextColor
+                                        )
+                                        Spacer(modifier = Modifier.height(8.dp))
+                                        Text(
+                                            text = uiState.readerError
+                                                ?: "This website does not have readable article text or requires JavaScript to render content.",
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = readerTextColor.copy(alpha = 0.8f),
+                                            textAlign = TextAlign.Center
+                                        )
+                                        Spacer(modifier = Modifier.height(16.dp))
+                                        Button(
+                                            onClick = {
+                                                val intent = Intent(Intent.ACTION_VIEW, Uri.parse(activeLink.url)).apply {
+                                                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                                }
+                                                context.startActivity(intent)
+                                            }
+                                        ) {
+                                            Text("Open Original Website")
+                                        }
+                                    }
+                                }
+                            }
+                        }
                     } else {
+                        // Article Content Presentation
                         Column(
                             modifier = Modifier
                                 .weight(1f)
                                 .fillMaxWidth()
-                                .verticalScroll(rememberScrollState())
-                                .padding(vertical = 16.dp)
+                                .verticalScroll(scrollState)
+                                .padding(horizontal = 20.dp, vertical = 16.dp)
                         ) {
                             Text(
-                                text = activeLink.title ?: "No Title",
-                                style = MaterialTheme.typography.headlineMedium,
+                                text = uiState.readabilityTitle ?: activeLink.title ?: "Untitled Article",
+                                style = MaterialTheme.typography.headlineSmall,
                                 fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onBackground
+                                color = readerTextColor
                             )
+
                             Spacer(modifier = Modifier.height(8.dp))
-                            Text(
-                                text = activeLink.domain ?: "",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.primary
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = if (!uiState.readabilityAuthor.isNullOrBlank()) {
+                                        "By ${uiState.readabilityAuthor}"
+                                    } else {
+                                        activeLink.domain ?: ""
+                                    },
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = readerTextColor.copy(alpha = 0.7f)
+                                )
+
+                                Surface(
+                                    color = readerCardBg,
+                                    shape = MaterialTheme.shapes.small
+                                ) {
+                                    Text(
+                                        text = "${uiState.readabilityReadingTime} min read • Offline Cached",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = readerTextColor.copy(alpha = 0.8f),
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                    )
+                                }
+                            }
+
+                            HorizontalDivider(
+                                modifier = Modifier.padding(vertical = 16.dp),
+                                color = readerCardBg
                             )
-                            Spacer(modifier = Modifier.height(24.dp))
+
                             Text(
                                 text = uiState.readabilityText ?: "",
-                                style = MaterialTheme.typography.bodyLarge,
-                                color = MaterialTheme.colorScheme.onBackground
+                                fontSize = androidx.compose.ui.unit.TextUnit(
+                                    readerFontSize.sizeSp,
+                                    androidx.compose.ui.unit.TextUnitType.Sp
+                                ),
+                                lineHeight = androidx.compose.ui.unit.TextUnit(
+                                    readerFontSize.sizeSp * 1.55f,
+                                    androidx.compose.ui.unit.TextUnitType.Sp
+                                ),
+                                color = readerTextColor
                             )
+
+                            Spacer(modifier = Modifier.height(32.dp))
+
+                            OutlinedButton(
+                                onClick = {
+                                    val intent = Intent(Intent.ACTION_VIEW, Uri.parse(activeLink.url)).apply {
+                                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                    }
+                                    context.startActivity(intent)
+                                },
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text("Open Original Article in Browser")
+                            }
+
+                            Spacer(modifier = Modifier.height(32.dp))
                         }
                     }
                 }

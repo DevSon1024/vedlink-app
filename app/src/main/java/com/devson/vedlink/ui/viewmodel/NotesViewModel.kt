@@ -27,7 +27,8 @@ class NotesViewModel @Inject constructor(
     private val manageChecklistUseCase: ManageChecklistUseCase,
     private val reminderScheduler: ReminderScheduler,
     private val saveLinkUseCase: SaveLinkUseCase,
-    private val folderRepository: FolderRepository
+    private val folderRepository: FolderRepository,
+    private val manageAttachmentsUseCase: ManageAttachmentsUseCase
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(NotesUiState(isLoading = true))
@@ -354,6 +355,22 @@ class NotesViewModel @Inject constructor(
                 updateNoteUseCase(note.copy(folderId = folderId, updatedAt = System.currentTimeMillis()))
             }
             _uiEvent.emit(NotesUiEvent.ShowSuccess("Moved ${noteIds.size} note(s) to folder"))
+        }
+    }
+
+    fun getAttachmentsForNote(noteId: Long): Flow<List<com.devson.vedlink.domain.model.Attachment>> {
+        return manageAttachmentsUseCase.getAttachments(noteId)
+    }
+
+    fun addAttachment(noteId: Long, uri: String, fileName: String, mimeType: String, fileSize: Long) {
+        viewModelScope.launch {
+            manageAttachmentsUseCase.addAttachment(noteId, uri, fileName, mimeType, fileSize)
+        }
+    }
+
+    fun removeAttachment(attachment: com.devson.vedlink.domain.model.Attachment) {
+        viewModelScope.launch {
+            manageAttachmentsUseCase.removeAttachment(attachment)
         }
     }
 }

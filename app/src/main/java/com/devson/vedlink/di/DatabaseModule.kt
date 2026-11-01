@@ -30,7 +30,8 @@ object DatabaseModule {
                 VedLinkDatabase.MIGRATION_2_3,
                 VedLinkDatabase.MIGRATION_3_4,
                 VedLinkDatabase.MIGRATION_4_5,
-                VedLinkDatabase.MIGRATION_5_6
+                VedLinkDatabase.MIGRATION_5_6,
+                VedLinkDatabase.MIGRATION_6_7
             )
             .build()
     }
@@ -63,5 +64,11 @@ object DatabaseModule {
     @Singleton
     fun provideTagDao(database: VedLinkDatabase): TagDao {
         return database.tagDao()
+    }
+
+    @Provides
+    @Singleton
+    fun provideAttachmentDao(database: VedLinkDatabase): AttachmentDao {
+        return database.attachmentDao()
     }
 }

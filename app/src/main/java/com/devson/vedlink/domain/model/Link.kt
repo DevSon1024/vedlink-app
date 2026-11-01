@@ -31,7 +31,12 @@ data class Link(
     val noteTitle: String? = null,
     val noteBodyMarkdown: String? = null,
     val accentColorHex: Int? = null,
-    val readingTimeMinutes: Int? = null
+    val readingTimeMinutes: Int? = null,
+    val lastHealthCheckAt: Long? = null,
+    val healthStatus: String = "UNCHECKED",
+    val healthStatusCode: Int? = null,
+    val cachedArticleContent: String? = null,
+    val cachedArticleAuthor: String? = null
 )
 
 // Extension functions for mapping
@@ -63,7 +68,12 @@ fun Link.toEntity() = com.devson.vedlink.data.local.entity.LinkEntity(
     noteTitle = noteTitle,
     noteBodyMarkdown = noteBodyMarkdown ?: notes,
     accentColorHex = accentColorHex,
-    readingTimeMinutes = readingTimeMinutes
+    readingTimeMinutes = readingTimeMinutes,
+    lastHealthCheckAt = lastHealthCheckAt,
+    healthStatus = healthStatus,
+    healthStatusCode = healthStatusCode,
+    cachedArticleContent = cachedArticleContent,
+    cachedArticleAuthor = cachedArticleAuthor
 )
 
 fun com.devson.vedlink.data.local.entity.LinkEntity.toDomain() = Link(
@@ -102,6 +112,11 @@ fun com.devson.vedlink.data.local.entity.LinkEntity.toDomain() = Link(
     noteTitle = noteTitle,
     noteBodyMarkdown = noteBodyMarkdown ?: notes,
     accentColorHex = accentColorHex,
-    readingTimeMinutes = readingTimeMinutes
+    readingTimeMinutes = readingTimeMinutes,
+    lastHealthCheckAt = lastHealthCheckAt,
+    healthStatus = healthStatus,
+    healthStatusCode = healthStatusCode,
+    cachedArticleContent = cachedArticleContent,
+    cachedArticleAuthor = cachedArticleAuthor
 )
 

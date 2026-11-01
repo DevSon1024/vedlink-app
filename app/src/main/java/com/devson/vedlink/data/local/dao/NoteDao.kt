@@ -111,4 +111,13 @@ interface NoteDao {
     @Transaction
     @Query("SELECT notes.* FROM notes INNER JOIN note_tag_cross_ref ON notes.id = note_tag_cross_ref.noteId WHERE note_tag_cross_ref.tagId = :tagId AND notes.deletedAt IS NULL ORDER BY notes.isPinned DESC, notes.updatedAt DESC")
     fun getNotesForTag(tagId: Long): Flow<List<NoteEntity>>
+
+    @Query("SELECT * FROM notes ORDER BY createdAt ASC")
+    suspend fun getAllNotesSync(): List<NoteEntity>
+
+    @Query("SELECT * FROM checklist_items ORDER BY noteId ASC, position ASC")
+    suspend fun getAllChecklistItemsSync(): List<ChecklistItemEntity>
+
+    @Query("SELECT * FROM note_tag_cross_ref")
+    suspend fun getAllNoteTagCrossRefsSync(): List<NoteTagCrossRef>
 }

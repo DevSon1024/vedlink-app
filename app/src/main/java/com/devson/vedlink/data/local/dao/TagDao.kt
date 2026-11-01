@@ -63,4 +63,10 @@ interface TagDao {
     @Transaction
     @Query("SELECT links.* FROM links INNER JOIN link_tag_cross_ref ON links.id = link_tag_cross_ref.linkId WHERE link_tag_cross_ref.tagId = :tagId ORDER BY links.isPinned DESC, links.createdAt DESC")
     fun getLinksForTag(tagId: Long): Flow<List<LinkEntity>>
+
+    @Query("SELECT * FROM tags ORDER BY id ASC")
+    suspend fun getAllTagsSync(): List<TagEntity>
+
+    @Query("SELECT * FROM link_tag_cross_ref")
+    suspend fun getAllLinkTagCrossRefsSync(): List<LinkTagCrossRef>
 }

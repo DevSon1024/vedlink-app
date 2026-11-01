@@ -17,9 +17,10 @@ import java.util.UUID
         ChecklistItemEntity::class,
         TagEntity::class,
         LinkTagCrossRef::class,
-        NoteTagCrossRef::class
+        NoteTagCrossRef::class,
+        AttachmentEntity::class
     ],
-    version = 6,
+    version = 7,
     exportSchema = true
 )
 abstract class VedLinkDatabase : RoomDatabase() {
@@ -28,6 +29,7 @@ abstract class VedLinkDatabase : RoomDatabase() {
     abstract fun searchTopicDao(): SearchTopicDao
     abstract fun noteDao(): NoteDao
     abstract fun tagDao(): TagDao
+    abstract fun attachmentDao(): AttachmentDao
 
     companion object {
         const val DATABASE_NAME = "vedlink_db"
@@ -238,6 +240,54 @@ abstract class VedLinkDatabase : RoomDatabase() {
                     }
                 } catch (ignored: Exception) {
                     // Safe degradation
+                }
+            }
+        }
+
+        val MIGRATION_6_7 = object : Migration(6, 7) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                // 1. Create attachments table
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `attachments` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `noteId` INTEGER NOT NULL,
+                        `uri` TEXT NOT NULL,
+                        `fileName` TEXT NOT NULL,
+                        `mimeType` TEXT NOT NULL,
+                        `fileSize` INTEGER NOT NULL,
+                        `createdAt` INTEGER NOT NULL,
+                        FOREIGN KEY(`noteId`) REFERENCES `notes`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_attachments_noteId` ON `attachments` (`noteId`)")
+
+                // 2. Add health and reader cache columns to links table safely
+                val existingColumns = mutableSetOf<String>()
+                db.query("PRAGMA table_info(links)").use { cursor ->
+                    val nameIndex = cursor.getColumnIndex("name")
+                    while (cursor.moveToNext()) {
+                        if (nameIndex != -1) {
+                            existingColumns.add(cursor.getString(nameIndex))
+                        }
+                    }
+                }
+
+                if (!existingColumns.contains("lastHealthCheckAt")) {
+                    db.execSQL("ALTER TABLE links ADD COLUMN lastHealthCheckAt INTEGER DEFAULT NULL")
+                }
+                if (!existingColumns.contains("healthStatus")) {
+                    db.execSQL("ALTER TABLE links ADD COLUMN healthStatus TEXT NOT NULL DEFAULT 'UNCHECKED'")
+                }
+                if (!existingColumns.contains("healthStatusCode")) {
+                    db.execSQL("ALTER TABLE links ADD COLUMN healthStatusCode INTEGER DEFAULT NULL")
+                }
+                if (!existingColumns.contains("cachedArticleContent")) {
+                    db.execSQL("ALTER TABLE links ADD COLUMN cachedArticleContent TEXT DEFAULT NULL")
+                }
+                if (!existingColumns.contains("cachedArticleAuthor")) {
+                    db.execSQL("ALTER TABLE links ADD COLUMN cachedArticleAuthor TEXT DEFAULT NULL")
                 }
             }
         }

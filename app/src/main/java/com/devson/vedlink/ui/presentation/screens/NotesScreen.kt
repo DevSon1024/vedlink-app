@@ -381,9 +381,13 @@ fun NotesScreen(
 
         // Note Editor Sheet (for editing existing note)
         selectedNoteForEdit?.let { noteToEdit ->
+            val noteAttachments by viewModel.getAttachmentsForNote(noteToEdit.id)
+                .collectAsStateWithLifecycle(emptyList())
+
             NoteEditorBottomSheet(
                 note = noteToEdit,
                 allTags = uiState.availableTags,
+                initialAttachments = noteAttachments,
                 onDismiss = { selectedNoteForEdit = null },
                 onSaveNote = { title, content, isPinned, isArchived, colorHex, checklists, tagIds, reminderTimeMillis ->
                     viewModel.updateNote(
@@ -400,6 +404,12 @@ fun NotesScreen(
                 },
                 onConvertToLink = { url, title, content ->
                     viewModel.convertNoteToLink(url, title, content)
+                },
+                onAddAttachment = { uri, name, mime, size ->
+                    viewModel.addAttachment(noteToEdit.id, uri, name, mime, size)
+                },
+                onRemoveAttachment = { att ->
+                    viewModel.removeAttachment(att)
                 }
             )
         }

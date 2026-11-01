@@ -123,7 +123,8 @@ data class BackupData(
 @HiltViewModel
 class SettingsViewModel @Inject constructor(
     private val repository: LinkRepository,
-    private val themePreferences: ThemePreferences
+    private val themePreferences: ThemePreferences,
+    private val backupUseCase: com.devson.vedlink.domain.usecase.BackupUseCase
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(SettingsUiState())
@@ -131,6 +132,11 @@ class SettingsViewModel @Inject constructor(
 
     private val _toastMessage = MutableSharedFlow<String>()
     val toastMessage: SharedFlow<String> = _toastMessage.asSharedFlow()
+
+    private val _importPreview = MutableStateFlow<com.devson.vedlink.data.backup.model.ImportPreview?>(null)
+    val importPreview: StateFlow<com.devson.vedlink.data.backup.model.ImportPreview?> = _importPreview.asStateFlow()
+
+    private var pendingImportUri: Uri? = null
 
     // --- Appearance / Theme Flows ---
     val isDarkTheme: StateFlow<Boolean?> = themePreferences.themeMode.map { mode ->
@@ -228,208 +234,108 @@ class SettingsViewModel @Inject constructor(
     }
 
     fun exportData(context: Context, uri: Uri) {
-        viewModelScope.launch(Dispatchers.IO) {
+        viewModelScope.launch {
             try {
-                // Get all links from repository
-                val allLinks = repository.getAllLinks().first()
+                val outputStream = context.contentResolver.openOutputStream(uri)
+                if (outputStream == null) {
+                    _toastMessage.emit("Failed to open file for writing")
+                    return@launch
+                }
+                val res = backupUseCase.exportToJson(outputStream)
+                res.onSuccess { count ->
+                    _toastMessage.emit("Exported $count records successfully")
+                }.onFailure { ex ->
+                    _toastMessage.emit("Export failed: ${ex.message}")
+                }
+            } catch (e: Exception) {
+                _toastMessage.emit("Export failed: ${e.message}")
+            }
+        }
+    }
 
-                // Map to complete backup structure
-                val backupLinks = allLinks.map { link ->
-                    BackupLinkItem(
-                        url = link.url,
-                        canonicalUrl = link.canonicalUrl,
-                        title = link.title,
-                        description = link.description,
-                        imageUrl = link.imageUrl,
-                        faviconUrl = link.faviconUrl,
-                        domain = link.domain,
-                        provider = link.provider.name,
-                        folderId = link.folderId,
-                        isFavorite = link.isFavorite,
-                        isPinned = link.isPinned,
-                        isArchived = link.isArchived,
-                        isUnread = link.isUnread,
-                        notes = link.notes,
-                        isPinnedNotes = link.isPinnedNotes,
-                        notesUpdatedAt = link.notesUpdatedAt,
-                        metadataState = link.metadataState.name,
-                        createdAt = link.createdAt,
-                        savedAt = link.createdAt,
-                        updatedAt = link.updatedAt,
-                        lastUpdated = link.lastUpdated,
-                        eTag = link.eTag,
-                        lastModified = link.lastModified,
-                        tags = link.tags
+    fun previewImport(context: Context, uri: Uri) {
+        viewModelScope.launch {
+            try {
+                val inputStream = context.contentResolver.openInputStream(uri)
+                if (inputStream == null) {
+                    _toastMessage.emit("Failed to open backup file")
+                    return@launch
+                }
+                pendingImportUri = uri
+                val preview = backupUseCase.previewJsonImport(inputStream)
+                _importPreview.value = preview
+                if (!preview.isValid) {
+                    _toastMessage.emit(preview.errorMessage ?: "Invalid backup file")
+                }
+            } catch (e: Exception) {
+                _toastMessage.emit("Failed reading backup: ${e.message}")
+            }
+        }
+    }
+
+    fun cancelImportPreview() {
+        _importPreview.value = null
+        pendingImportUri = null
+    }
+
+    fun confirmImport(context: Context, strategy: com.devson.vedlink.data.backup.model.ConflictStrategy) {
+        val uri = pendingImportUri ?: return
+        viewModelScope.launch {
+            try {
+                val inputStream = context.contentResolver.openInputStream(uri)
+                if (inputStream == null) {
+                    _toastMessage.emit("Failed to open backup file for import")
+                    return@launch
+                }
+                val report = backupUseCase.executeJsonImport(inputStream, strategy)
+                _importPreview.value = null
+                pendingImportUri = null
+
+                if (report.success) {
+                    _toastMessage.emit(
+                        "Imported: ${report.linksImported} links, ${report.notesImported} notes, ${report.foldersImported} folders (${report.skippedDuplicates} skipped)"
                     )
-                }
-
-                val backupData = BackupData(
-                    totalLinks = backupLinks.size,
-                    links = backupLinks
-                )
-
-                // Convert to pretty-printed JSON
-                val gson = GsonBuilder()
-                    .setPrettyPrinting()
-                    .disableHtmlEscaping()
-                    .create()
-
-                val jsonString = gson.toJson(backupData)
-
-                // Write to file
-                context.contentResolver.openOutputStream(uri)?.use { outputStream ->
-                    outputStream.write(jsonString.toByteArray())
-                }
-
-                withContext(Dispatchers.Main) {
-                    _toastMessage.emit("Exported ${backupLinks.size} links successfully")
-                }
-            } catch (e: Exception) {
-                e.printStackTrace()
-                withContext(Dispatchers.Main) {
-                    _toastMessage.emit("Export failed: ${e.message}")
-                }
-            }
-        }
-    }
-
-    fun importData(context: Context, uri: Uri) {
-        viewModelScope.launch(Dispatchers.IO) {
-            try {
-                val stringBuilder = StringBuilder()
-                context.contentResolver.openInputStream(uri)?.use { inputStream ->
-                    BufferedReader(InputStreamReader(inputStream)).use { reader ->
-                        var line: String? = reader.readLine()
-                        while (line != null) {
-                            stringBuilder.append(line)
-                            line = reader.readLine()
-                        }
-                    }
-                }
-
-                val gson = GsonBuilder().create()
-                val backupData = gson.fromJson(stringBuilder.toString(), BackupData::class.java)
-
-                if (backupData.links.isNotEmpty()) {
-                    var newCount = 0
-                    var duplicateCount = 0
-
-                    backupData.links.forEach { item ->
-                        val normalisedUrl = normaliseUrl(item.url)
-
-                        val existingLink = repository.getLinkByUrl(normalisedUrl)
-                            ?: repository.getLinkByUrl(item.url)
-
-                        if (existingLink == null) {
-                            val domainName = item.domain ?: extractDomain(normalisedUrl)
-
-                            val newLink = Link(
-                                url = normalisedUrl,
-                                canonicalUrl = item.canonicalUrl ?: normalisedUrl,
-                                title = item.title ?: domainName,
-                                description = item.description,
-                                imageUrl = item.imageUrl,
-                                faviconUrl = item.faviconUrl,
-                                domain = domainName,
-                                provider = try {
-                                    com.devson.vedlink.domain.model.WebsiteProvider.valueOf(item.provider ?: "GENERIC")
-                                } catch (e: Exception) {
-                                    com.devson.vedlink.domain.model.WebsiteProvider.GENERIC
-                                },
-                                folderId = item.folderId,
-                                isFavorite = item.isFavorite,
-                                isPinned = item.isPinned,
-                                isArchived = item.isArchived,
-                                isUnread = item.isUnread,
-                                notes = item.notes,
-                                isPinnedNotes = item.isPinnedNotes,
-                                notesUpdatedAt = item.notesUpdatedAt,
-                                metadataState = try {
-                                    com.devson.vedlink.domain.model.MetadataState.valueOf(item.metadataState ?: "QUEUED")
-                                } catch (e: Exception) {
-                                    com.devson.vedlink.domain.model.MetadataState.QUEUED
-                                },
-                                createdAt = item.createdAt ?: item.savedAt ?: System.currentTimeMillis(),
-                                updatedAt = item.updatedAt ?: System.currentTimeMillis(),
-                                lastUpdated = item.lastUpdated ?: System.currentTimeMillis(),
-                                eTag = item.eTag,
-                                lastModified = item.lastModified,
-                                tags = item.tags ?: emptyList()
-                            )
-
-                            repository.insertLink(newLink)
-                            newCount++
-                        } else {
-                            duplicateCount++
-                        }
-                    }
-
-                    withContext(Dispatchers.Main) {
-                        val message = when {
-                            newCount > 0 && duplicateCount > 0 ->
-                                "Imported $newCount links ($duplicateCount duplicates skipped)"
-                            newCount > 0 ->
-                                "Imported $newCount links successfully"
-                            else ->
-                                "All ${backupData.links.size} links already exist"
-                        }
-                        _toastMessage.emit(message)
-                        loadStats()
-                    }
+                    loadStats()
                 } else {
-                    withContext(Dispatchers.Main) {
-                        _toastMessage.emit("No links found in backup file")
-                    }
+                    _toastMessage.emit("Import error: ${report.errorMessage}")
                 }
             } catch (e: Exception) {
-                e.printStackTrace()
-                withContext(Dispatchers.Main) {
-                    _toastMessage.emit("Import failed: ${e.message}")
-                }
+                _toastMessage.emit("Import failed: ${e.message}")
             }
         }
     }
 
-    /**
-     * Normalise a URL so that trivially-different variants of the same link
-     * (trailing slash, mixed-case scheme/host, extra whitespace) are treated as equal.
-     */
-    private fun normaliseUrl(url: String): String {
-        return try {
-            val trimmed = url.trim()
-            val uri = URI(trimmed)
-            // Lowercase only the scheme and host; keep path/query/fragment as-is
-            val normUri = URI(
-                uri.scheme?.lowercase(),
-                uri.userInfo,
-                uri.host?.lowercase(),
-                uri.port,
-                uri.path?.trimEnd('/')?.ifEmpty { "/" },
-                uri.query,
-                uri.fragment
-            )
-            normUri.toString()
-        } catch (e: Exception) {
-            url.trim().trimEnd('/')
-        }
-    }
-
-    // Helper to extract clean domain from URL
-    private fun extractDomain(url: String): String {
-        return try {
-            val uri = URI(url)
-            val host = uri.host
-            if (host != null && host.startsWith("www.")) {
-                host.substring(4)
-            } else {
-                host ?: url
-            }
-        } catch (e: Exception) {
+    fun importBookmarks(context: Context, uri: Uri) {
+        viewModelScope.launch {
             try {
-                val domain = url.substringAfter("://").substringBefore("/")
-                if (domain.startsWith("www.")) domain.substring(4) else domain
-            } catch (e2: Exception) {
-                url
+                val inputStream = context.contentResolver.openInputStream(uri)
+                if (inputStream == null) {
+                    _toastMessage.emit("Failed to open bookmarks HTML file")
+                    return@launch
+                }
+                val report = backupUseCase.importNetscapeBookmarks(inputStream)
+                if (report.success) {
+                    _toastMessage.emit("Imported ${report.linksImported} bookmarks across ${report.foldersImported} folders (${report.skippedDuplicates} duplicates skipped)")
+                    loadStats()
+                } else {
+                    _toastMessage.emit("Bookmark import failed: ${report.errorMessage}")
+                }
+            } catch (e: Exception) {
+                _toastMessage.emit("Bookmark import failed: ${e.message}")
+            }
+        }
+    }
+
+    fun exportNotesMarkdown(context: Context, uri: Uri) {
+        viewModelScope.launch {
+            try {
+                val markdown = backupUseCase.exportNotesToMarkdown(emptyList())
+                context.contentResolver.openOutputStream(uri)?.use { os ->
+                    os.write(markdown.toByteArray())
+                }
+                _toastMessage.emit("Notes exported to Markdown successfully")
+            } catch (e: Exception) {
+                _toastMessage.emit("Failed exporting notes: ${e.message}")
             }
         }
     }

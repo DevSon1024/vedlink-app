@@ -41,4 +41,10 @@ abstract class RepositoryModule {
     abstract fun bindTagRepository(
         tagRepositoryImpl: TagRepositoryImpl
     ): TagRepository
+
+    @Binds
+    @Singleton
+    abstract fun bindAttachmentRepository(
+        attachmentRepositoryImpl: AttachmentRepositoryImpl
+    ): AttachmentRepository
 }

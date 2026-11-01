@@ -136,20 +136,62 @@ class MainActivity : ComponentActivity() {
                 var showAddTopicDialog by remember { mutableStateOf(false) }
                 var onNewFolderClickAction by remember { mutableStateOf<(() -> Unit)?>(null) }
 
+                val pagerState = rememberPagerState(pageCount = { 4 })
+                var scrollJob by remember { mutableStateOf<Job?>(null) }
+
                 LaunchedEffect(intent) {
                     val action = intent?.action
-                    if (action == Intent.ACTION_SEND) {
-                        val text = intent?.getStringExtra(Intent.EXTRA_TEXT)
-                            ?: intent?.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString()
-                        if (!text.isNullOrBlank()) {
-                            prefillAddUrl = text
+                    when (action) {
+                        Intent.ACTION_SEND -> {
+                            val text = intent?.getStringExtra(Intent.EXTRA_TEXT)
+                                ?: intent?.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString()
+                            if (!text.isNullOrBlank()) {
+                                prefillAddUrl = text
+                                showAddDialog = true
+                            }
+                        }
+                        com.devson.vedlink.ui.widget.QuickCaptureWidgetProvider.ACTION_QUICK_SAVE_LINK -> {
+                            prefillAddUrl = null
                             showAddDialog = true
+                        }
+                        com.devson.vedlink.ui.widget.QuickCaptureWidgetProvider.ACTION_QUICK_CREATE_NOTE -> {
+                            scrollJob?.cancel()
+                            scrollJob = scope.launch {
+                                pagerState.scrollToPage(2) // Notes tab
+                            }
+                        }
+                        com.devson.vedlink.ui.widget.QuickCaptureWidgetProvider.ACTION_QUICK_CLIPBOARD_CAPTURE -> {
+                            val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                            val clipText = clipboard?.primaryClip?.getItemAt(0)?.text?.toString()
+                            val clipResult = checkClipboardCaptureUseCase.checkClipboard(clipText)
+                            if (clipResult != null) {
+                                prefillAddUrl = clipResult.rawInput
+                                showAddDialog = true
+                            } else {
+                                prefillAddUrl = null
+                                showAddDialog = true
+                            }
+                        }
+                        com.devson.vedlink.ui.widget.SearchWidgetProvider.ACTION_OPEN_SEARCH -> {
+                            scrollJob?.cancel()
+                            scrollJob = scope.launch {
+                                pagerState.scrollToPage(0) // Home search tab
+                            }
+                        }
+                        com.devson.vedlink.ui.widget.RecentItemsWidgetProvider.ACTION_OPEN_RECENT_ITEM -> {
+                            val itemId = intent?.getLongExtra(com.devson.vedlink.ui.widget.RecentItemsWidgetProvider.EXTRA_ITEM_ID, -1L) ?: -1L
+                            val itemType = intent?.getStringExtra(com.devson.vedlink.ui.widget.RecentItemsWidgetProvider.EXTRA_ITEM_TYPE)
+                            if (itemType == "LINK" && itemId > 0) {
+                                navController.navigate(Screen.LinkDetails.createRoute(itemId.toInt()))
+                            } else if (itemType == "NOTE") {
+                                scrollJob?.cancel()
+                                scrollJob = scope.launch {
+                                    pagerState.scrollToPage(2) // Notes tab
+                                }
+                            }
                         }
                     }
                 }
-
-                val pagerState = rememberPagerState(pageCount = { 4 })
-                var scrollJob by remember { mutableStateOf<Job?>(null) }
                 val mainPages = remember {
                     listOf(
                         Screen.Home.route,

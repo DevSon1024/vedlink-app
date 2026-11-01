@@ -103,6 +103,14 @@ class LinkRepositoryImpl @Inject constructor(
         linkDao.updateMetadataState(id, state.name)
     }
 
+    override suspend fun updateLinkHealth(linkId: Int, checkedAt: Long, status: String, code: Int?) {
+        linkDao.updateLinkHealth(linkId, checkedAt, status, code)
+    }
+
+    override suspend fun updateCachedArticle(linkId: Int, content: String?, author: String?, readingTime: Int?) {
+        linkDao.updateCachedArticle(linkId, content, author, readingTime)
+    }
+
     override suspend fun getLinksCount(): Int {
         return linkDao.getLinksCount()
     }

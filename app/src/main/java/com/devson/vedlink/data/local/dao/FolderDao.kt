@@ -30,4 +30,10 @@ interface FolderDao {
 
     @Delete
     suspend fun deleteFolder(folder: FolderEntity)
+
+    @Query("SELECT * FROM folders ORDER BY id ASC")
+    suspend fun getAllFoldersSync(): List<FolderEntity>
+
+    @Query("SELECT * FROM folders WHERE name = :name AND ((parentId IS NULL AND :parentId IS NULL) OR parentId = :parentId) LIMIT 1")
+    suspend fun getFolderByName(name: String, parentId: Int?): FolderEntity?
 }

@@ -115,7 +115,8 @@ fun LinkDetailsScreen(
     onUpdateNotes: (String) -> Unit = onNoteBodyChange,
     onUrlCardClick: () -> Unit = {},
     onCreateStandaloneNote: () -> Unit = {},
-    onScheduleReminder: (Long) -> Unit = {}
+    onScheduleReminder: (Long) -> Unit = {},
+    onCheckLinkHealth: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val clipboardManager = LocalClipboardManager.current
@@ -747,13 +748,21 @@ fun LinkDetailsScreen(
                                     onRefreshMetadata()
                                 }
                             )
+                            DropdownMenuItem(
+                                text = { Text("Check Link Health") },
+                                leadingIcon = { Icon(Icons.Default.NetworkCheck, contentDescription = null) },
+                                onClick = {
+                                    showLinkQuickMenu = false
+                                    onCheckLinkHealth()
+                                }
+                            )
                         }
                     }
                 }
             }
 
-            // 4. Subtle Chips for Folder and Tags (if attached)
-            if (link.folderId != null || link.tags.isNotEmpty()) {
+            // 4. Subtle Chips for Folder, Tags, and Link Health (if available)
+            if (link.folderId != null || link.tags.isNotEmpty() || link.lastHealthCheckAt != null) {
                 Spacer(modifier = Modifier.height(10.dp))
                 Row(
                     modifier = Modifier
@@ -762,6 +771,27 @@ fun LinkDetailsScreen(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
+                    if (link.lastHealthCheckAt != null) {
+                        val (healthColor, healthText) = when (link.healthStatus) {
+                            "HEALTHY" -> Pair(Color(0xFF4CAF50), "Healthy (${link.healthStatusCode ?: 200})")
+                            "REDIRECTED" -> Pair(Color(0xFFFF9800), "Redirect (${link.healthStatusCode ?: 301})")
+                            "BROKEN" -> Pair(Color(0xFFF44336), "Broken (${link.healthStatusCode ?: 404})")
+                            else -> Pair(MaterialTheme.colorScheme.outline, "Unchecked")
+                        }
+                        AssistChip(
+                            onClick = onCheckLinkHealth,
+                            label = { Text(healthText) },
+                            leadingIcon = {
+                                Box(
+                                    modifier = Modifier
+                                        .size(8.dp)
+                                        .clip(CircleShape)
+                                        .background(healthColor)
+                                )
+                            },
+                            shape = RoundedCornerShape(12.dp)
+                        )
+                    }
                     val assignedFolder = folders.find { it.id == link.folderId }
                     if (assignedFolder != null) {
                         SuggestionChip(
@@ -1397,6 +1427,20 @@ fun LinkDetailsScreen(
                     modifier = Modifier.clickable {
                         showMoreSheet = false
                         onRefreshMetadata()
+                    }
+                )
+                ListItem(
+                    headlineContent = { Text("Check Link Health") },
+                    supportingContent = {
+                        val statusText = if (link.lastHealthCheckAt != null) {
+                            "Status: ${link.healthStatus}"
+                        } else "Verify URL accessibility & redirects"
+                        Text(statusText)
+                    },
+                    leadingContent = { Icon(Icons.Default.NetworkCheck, contentDescription = null) },
+                    modifier = Modifier.clickable {
+                        showMoreSheet = false
+                        onCheckLinkHealth()
                     }
                 )
             }
