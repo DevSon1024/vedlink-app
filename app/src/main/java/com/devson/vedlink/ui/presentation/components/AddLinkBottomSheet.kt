@@ -34,6 +34,9 @@ import coil.compose.AsyncImage
 import com.devson.vedlink.domain.model.Folder
 import com.devson.vedlink.domain.model.Link
 import com.devson.vedlink.domain.model.ScrapedMetadata
+import com.devson.vedlink.domain.model.capture.CaptureType
+import com.devson.vedlink.domain.model.capture.RecognizedCapture
+import com.devson.vedlink.domain.usecase.capture.RecognizeCaptureUseCase
 import com.devson.vedlink.domain.util.LinkExtractor
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -59,7 +62,27 @@ fun EnhancedAddLinkBottomSheet(
         folderId: Int?,
         tags: List<String>,
         metadata: ScrapedMetadata?
-    ) -> Unit)? = null
+    ) -> Unit)? = null,
+    onSaveNote: ((
+        title: String,
+        content: String,
+        folderId: Int?,
+        tags: List<String>,
+        isPinned: Boolean
+    ) -> Unit)? = null,
+    onSaveMultipleLinks: ((
+        urls: List<String>,
+        noteTitle: String?,
+        noteBody: String?,
+        isPinned: Boolean,
+        folderId: Int?,
+        tags: List<String>
+    ) -> Unit)? = null,
+    onCheckExistingLink: (suspend (String) -> Link?)? = null,
+    onUpdateExistingLink: ((Link, String?, List<String>) -> Unit)? = null,
+    onOpenExistingLink: ((Int) -> Unit)? = null,
+    onCheckClipboard: (suspend (String?) -> RecognizedCapture?)? = null,
+    onDismissClipboard: ((String) -> Unit)? = null
 ) {
     var noteTitle by remember { mutableStateOf("") }
     var noteText by remember { mutableStateOf(urlInputValue) }
@@ -81,14 +104,21 @@ fun EnhancedAddLinkBottomSheet(
     var newTagName by remember { mutableStateOf("") }
     var showRecentLinks by remember { mutableStateOf(false) }
 
-    // Clipboard auto-detection state
-    var clipboardUrl by remember { mutableStateOf<String?>(null) }
-    var clipboardDomain by remember { mutableStateOf<String?>(null) }
+    // Clipboard suggestion state (hash-checked to prevent spamming)
+    var clipboardSuggestion by remember { mutableStateOf<RecognizedCapture?>(null) }
+    var clipboardRawText by remember { mutableStateOf<String?>(null) }
 
-    // Detected URL & Domain from note text or URL input
-    var detectedUrl by remember { mutableStateOf<String?>(null) }
-    var detectedDomain by remember { mutableStateOf<String?>(null) }
+    // Real-time Recognized Capture Pipeline
     val linkExtractor = remember { LinkExtractor() }
+    val recognizeUseCase = remember { RecognizeCaptureUseCase(linkExtractor) }
+    var recognizedCapture by remember { mutableStateOf<RecognizedCapture?>(null) }
+
+    // Multi-URL selection
+    var selectedUrls by remember { mutableStateOf<Set<String>>(emptySet()) }
+
+    // Duplicate detection state
+    var existingLink by remember { mutableStateOf<Link?>(null) }
+    var duplicateOption by remember { mutableIntStateOf(0) } // 0: Update note & tags, 1: Save separate copy
 
     // Setup state and scope for animation
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -102,11 +132,19 @@ fun EnhancedAddLinkBottomSheet(
     LaunchedEffect(Unit) {
         try {
             val clipText = clipboardManager.getText()?.text
-            if (!clipText.isNullOrBlank()) {
-                val extracted = linkExtractor.extractUrls(clipText).firstOrNull()
-                if (extracted != null && extracted != urlInputValue) {
-                    clipboardUrl = extracted
-                    clipboardDomain = linkExtractor.extractDomain(extracted)
+            if (!clipText.isNullOrBlank() && clipText != urlInputValue) {
+                if (onCheckClipboard != null) {
+                    val suggestion = onCheckClipboard(clipText)
+                    if (suggestion != null) {
+                        clipboardSuggestion = suggestion
+                        clipboardRawText = clipText
+                    }
+                } else {
+                    val rec = recognizeUseCase(clipText)
+                    if (rec.type != CaptureType.EMPTY) {
+                        clipboardSuggestion = rec
+                        clipboardRawText = clipText
+                    }
                 }
             }
         } catch (e: Exception) {
@@ -114,33 +152,44 @@ fun EnhancedAddLinkBottomSheet(
         }
     }
 
-    // 350ms debounced live URL detection from noteText and localUrl
-    LaunchedEffect(noteText, localUrl) {
-        delay(350)
+    // 300ms debounced live recognition from noteText and localUrl
+    LaunchedEffect(noteText, localUrl, noteTitle) {
+        delay(300)
         val textToScan = when {
             noteText.isNotBlank() && localUrl.isNotBlank() && !noteText.contains(localUrl) -> "$localUrl\n$noteText"
             noteText.isNotBlank() -> noteText
             else -> localUrl
         }
-        val extracted = linkExtractor.extractUrls(textToScan).firstOrNull()
-        if (extracted != null) {
-            detectedUrl = extracted
-            detectedDomain = linkExtractor.extractDomain(extracted)
-            isValidUrl = true
+
+        val parsed = recognizeUseCase(textToScan, noteTitle.takeIf { it.isNotBlank() })
+        recognizedCapture = parsed
+
+        if (parsed.type == CaptureType.MULTIPLE_URLS) {
+            // Auto-select all detected URLs initially
+            selectedUrls = parsed.urls.toSet()
+        }
+
+        // Duplicate check for single URLs
+        if (parsed.type == CaptureType.SINGLE_URL || parsed.type == CaptureType.TEXT_AND_URL) {
+            val primary = parsed.primaryUrl
+            if (primary != null && onCheckExistingLink != null) {
+                existingLink = onCheckExistingLink(primary)
+            } else {
+                existingLink = null
+            }
         } else {
-            detectedUrl = null
-            detectedDomain = null
+            existingLink = null
         }
     }
 
-    // Fetch preview when detectedUrl is resolved
-    LaunchedEffect(detectedUrl) {
-        val target = detectedUrl
-        if (!target.isNullOrBlank() && isValidUrl(target)) {
+    // Fetch preview when primary URL is resolved
+    val activeUrl = recognizedCapture?.primaryUrl
+    LaunchedEffect(activeUrl) {
+        if (!activeUrl.isNullOrBlank() && isValidUrl(activeUrl)) {
             isPreviewLoading = true
             previewMetadata = null
             previewMetadata = withContext(Dispatchers.IO) {
-                onFetchPreview(target)
+                onFetchPreview(activeUrl)
             }
             isPreviewLoading = false
         } else {
@@ -195,15 +244,21 @@ fun EnhancedAddLinkBottomSheet(
                     ) {
                         Column {
                             Text(
-                                text = "Quick Link-Note",
+                                text = "Quick Capture",
                                 style = MaterialTheme.typography.titleLarge.copy(
                                     fontWeight = FontWeight.Bold,
                                     letterSpacing = (-0.5).sp
                                 ),
                                 color = MaterialTheme.colorScheme.onSurface
                             )
+                            val subtitle = when (recognizedCapture?.type) {
+                                CaptureType.PLAIN_TEXT -> "Draft standalone note with tags"
+                                CaptureType.MULTIPLE_URLS -> "Batch save ${recognizedCapture?.urls?.size} detected links"
+                                CaptureType.TEXT_AND_URL -> "Save link with associated thoughts"
+                                else -> "Save links, notes & thoughts in real time"
+                            }
                             Text(
-                                text = "Capture thoughts & save links in real time",
+                                text = subtitle,
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -240,49 +295,196 @@ fun EnhancedAddLinkBottomSheet(
 
                     Spacer(modifier = Modifier.height(14.dp))
 
-                    // One-Tap Clipboard Chip (Animated)
+                    // One-Tap Dismissible Clipboard Suggestion Chip (Animated)
                     AnimatedVisibility(
-                        visible = clipboardUrl != null,
+                        visible = clipboardSuggestion != null,
                         enter = expandVertically() + fadeIn(),
                         exit = shrinkVertically() + fadeOut()
                     ) {
-                        clipboardUrl?.let { clipUrl ->
-                            AssistChip(
-                                onClick = {
-                                    val newText = if (noteText.isBlank()) {
-                                        clipUrl
-                                    } else if (noteText.contains(clipUrl)) {
-                                        noteText
-                                    } else {
-                                        "$noteText\n$clipUrl"
-                                    }
-                                    noteText = newText
-                                    updateUrl(clipUrl)
-                                    clipboardUrl = null
-                                    onAutoPaste()
-                                },
-                                leadingIcon = {
+                        clipboardSuggestion?.let { suggestion ->
+                            val rawText = clipboardRawText ?: ""
+                            Surface(
+                                shape = RoundedCornerShape(14.dp),
+                                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f),
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.3f)),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(bottom = 12.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
                                     Icon(
-                                        imageVector = Icons.Default.ContentPaste,
+                                        imageVector = if (suggestion.hasUrls) Icons.Default.Link else Icons.Default.Description,
                                         contentDescription = null,
-                                        modifier = Modifier.size(16.dp),
-                                        tint = MaterialTheme.colorScheme.primary
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(20.dp)
                                     )
-                                },
-                                label = {
+
+                                    Column(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .clickable {
+                                                if (noteText.isBlank()) {
+                                                    noteText = rawText
+                                                } else if (!noteText.contains(rawText)) {
+                                                    noteText = "$noteText\n$rawText"
+                                                }
+                                                suggestion.primaryUrl?.let { updateUrl(it) }
+                                                clipboardSuggestion = null
+                                            }
+                                    ) {
+                                        Text(
+                                            text = if (suggestion.hasUrls) "Clipboard link: ${suggestion.primaryUrl?.let { linkExtractor.extractDomain(it) } ?: "URL"}"
+                                            else "Clipboard text: ${suggestion.contextText.take(24)}...",
+                                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Text(
+                                            text = "Tap to paste into composer",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.7f)
+                                        )
+                                    }
+
+                                    // Quick One-Tap Save Action
+                                    FilledTonalButton(
+                                        onClick = {
+                                            clipboardSuggestion = null
+                                            if (suggestion.type == CaptureType.PLAIN_TEXT) {
+                                                onSaveNote?.invoke(
+                                                    suggestion.sharedTitle ?: "Clipboard Note",
+                                                    suggestion.contextText,
+                                                    selectedFolderId,
+                                                    selectedTags,
+                                                    isPinned
+                                                )
+                                            } else if (suggestion.primaryUrl != null) {
+                                                if (onSaveLinkNote != null) {
+                                                    onSaveLinkNote(
+                                                        suggestion.primaryUrl,
+                                                        suggestion.sharedTitle,
+                                                        suggestion.contextText.takeIf { it.isNotBlank() },
+                                                        isPinned,
+                                                        selectedFolderId,
+                                                        selectedTags,
+                                                        null
+                                                    )
+                                                } else {
+                                                    onConfirm(suggestion.primaryUrl, null)
+                                                }
+                                            }
+                                        },
+                                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                                        shape = RoundedCornerShape(10.dp)
+                                    ) {
+                                        Text("Save", style = MaterialTheme.typography.labelSmall)
+                                    }
+
+                                    // Dismiss button
+                                    IconButton(
+                                        onClick = {
+                                            clipboardSuggestion = null
+                                            onDismissClipboard?.invoke(rawText)
+                                        },
+                                        modifier = Modifier.size(24.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.Close,
+                                            contentDescription = "Dismiss suggestion",
+                                            modifier = Modifier.size(16.dp),
+                                            tint = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.7f)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // Duplicate Detection Alert Banner
+                    AnimatedVisibility(
+                        visible = existingLink != null,
+                        enter = expandVertically() + fadeIn(),
+                        exit = shrinkVertically() + fadeOut()
+                    ) {
+                        existingLink?.let { existing ->
+                            Surface(
+                                shape = RoundedCornerShape(16.dp),
+                                color = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.6f),
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.tertiary.copy(alpha = 0.4f)),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(bottom = 12.dp)
+                            ) {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(12.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.Info,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.tertiary,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                        Text(
+                                            text = "Link already exists in your library",
+                                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                                            color = MaterialTheme.colorScheme.onTertiaryContainer
+                                        )
+                                    }
+
                                     Text(
-                                        text = "Paste link from clipboard: ${clipboardDomain ?: "link"}",
+                                        text = existing.title ?: existing.domain ?: existing.url,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.8f),
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
-                                },
-                                colors = AssistChipDefaults.assistChipColors(
-                                    containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f),
-                                    labelColor = MaterialTheme.colorScheme.onPrimaryContainer
-                                ),
-                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.3f)),
-                                modifier = Modifier.padding(bottom = 10.dp)
-                            )
+
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        FilterChip(
+                                            selected = duplicateOption == 0,
+                                            onClick = { duplicateOption = 0 },
+                                            label = { Text("Update & Add Context", style = MaterialTheme.typography.labelSmall) }
+                                        )
+
+                                        FilterChip(
+                                            selected = duplicateOption == 1,
+                                            onClick = { duplicateOption = 1 },
+                                            label = { Text("Save Copy", style = MaterialTheme.typography.labelSmall) }
+                                        )
+
+                                        if (onOpenExistingLink != null) {
+                                            Spacer(modifier = Modifier.weight(1f))
+                                            TextButton(
+                                                onClick = {
+                                                    onDismiss()
+                                                    onOpenExistingLink(existing.id)
+                                                },
+                                                contentPadding = PaddingValues(horizontal = 6.dp)
+                                            ) {
+                                                Text("Open", style = MaterialTheme.typography.labelSmall)
+                                            }
+                                        }
+                                    }
+                                }
+                            }
                         }
                     }
 
@@ -304,7 +506,7 @@ fun EnhancedAddLinkBottomSheet(
                                 onValueChange = { noteTitle = it },
                                 placeholder = {
                                     Text(
-                                        text = "Note title (optional)...",
+                                        text = if (recognizedCapture?.type == CaptureType.PLAIN_TEXT) "Note Title (Optional)..." else "Title or context headline (optional)...",
                                         style = MaterialTheme.typography.titleMedium.copy(
                                             fontWeight = FontWeight.Bold,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
@@ -342,7 +544,7 @@ fun EnhancedAddLinkBottomSheet(
                                 },
                                 placeholder = {
                                     Text(
-                                        text = "Paste a link or jot down thoughts with a URL...",
+                                        text = "Paste URLs, write notes, or capture thoughts with links...",
                                         style = MaterialTheme.typography.bodyMedium.copy(
                                             color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
                                         )
@@ -368,20 +570,100 @@ fun EnhancedAddLinkBottomSheet(
                     // Validation Error Text
                     AnimatedVisibility(visible = !isValidUrl) {
                         Text(
-                            text = "Please include a valid URL in your note or link input",
+                            text = "Please enter valid text or URL to capture",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.error,
                             modifier = Modifier.padding(start = 6.dp, top = 4.dp)
                         )
                     }
 
-                    // Live Detected Link Pill (Animated)
+                    // Multi-URL Batch Selection Panel
                     AnimatedVisibility(
-                        visible = detectedUrl != null,
+                        visible = recognizedCapture?.type == CaptureType.MULTIPLE_URLS,
                         enter = expandVertically() + fadeIn(),
                         exit = shrinkVertically() + fadeOut()
                     ) {
-                        detectedUrl?.let { url ->
+                        recognizedCapture?.let { cap ->
+                            Surface(
+                                shape = RoundedCornerShape(16.dp),
+                                color = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.5f),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(top = 10.dp)
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(12.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            text = "Detected URLs (${cap.urls.size})",
+                                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                            color = MaterialTheme.colorScheme.onSurface
+                                        )
+                                        TextButton(
+                                            onClick = {
+                                                selectedUrls = if (selectedUrls.size == cap.urls.size) emptySet() else cap.urls.toSet()
+                                            },
+                                            contentPadding = PaddingValues(horizontal = 6.dp)
+                                        ) {
+                                            Text(if (selectedUrls.size == cap.urls.size) "Deselect All" else "Select All")
+                                        }
+                                    }
+
+                                    LazyColumn(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .heightIn(max = 140.dp),
+                                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        items(cap.urls) { u ->
+                                            val isChecked = selectedUrls.contains(u)
+                                            Row(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .clip(RoundedCornerShape(8.dp))
+                                                    .clickable {
+                                                        selectedUrls = if (isChecked) selectedUrls - u else selectedUrls + u
+                                                    }
+                                                    .padding(vertical = 4.dp, horizontal = 6.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                            ) {
+                                                Checkbox(
+                                                    checked = isChecked,
+                                                    onCheckedChange = { checked ->
+                                                        selectedUrls = if (checked) selectedUrls + u else selectedUrls - u
+                                                    },
+                                                    modifier = Modifier.size(20.dp)
+                                                )
+                                                Text(
+                                                    text = u,
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = MaterialTheme.colorScheme.onSurface,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                    modifier = Modifier.weight(1f)
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // Live Detected Link Pill (For single URLs)
+                    AnimatedVisibility(
+                        visible = recognizedCapture?.primaryUrl != null && recognizedCapture?.type != CaptureType.MULTIPLE_URLS,
+                        enter = expandVertically() + fadeIn(),
+                        exit = shrinkVertically() + fadeOut()
+                    ) {
+                        recognizedCapture?.primaryUrl?.let { url ->
                             Surface(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -420,7 +702,7 @@ fun EnhancedAddLinkBottomSheet(
                                     ) {
                                         Row(verticalAlignment = Alignment.CenterVertically) {
                                             Text(
-                                                text = detectedDomain ?: "Detected URL",
+                                                text = linkExtractor.extractDomain(url),
                                                 style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
                                                 color = MaterialTheme.colorScheme.onSurface
                                             )
@@ -606,50 +888,109 @@ fun EnhancedAddLinkBottomSheet(
                         }
                     }
 
-                    // Save Link & Note Button
+                    // Save Button (Polished dynamic actions based on recognized input)
+                    val captureType = recognizedCapture?.type
+                    val isMultiple = captureType == CaptureType.MULTIPLE_URLS
+                    val isNoteOnly = captureType == CaptureType.PLAIN_TEXT
+
                     Button(
                         onClick = {
-                            val candidateUrl = detectedUrl
-                                ?: (if (isValidUrl(noteText.trim())) noteText.trim() else null)
-                                ?: (if (isValidUrl(localUrl.trim())) localUrl.trim() else null)
-
-                            if (candidateUrl != null && isValidUrl(candidateUrl)) {
-                                val titleToSave = noteTitle.trim().takeIf { it.isNotBlank() }
-                                val bodyToSave = noteText.trim().takeIf { it.isNotBlank() }
-                                if (onSaveLinkNote != null) {
-                                    onSaveLinkNote(
-                                        candidateUrl,
-                                        titleToSave,
-                                        bodyToSave,
-                                        isPinned,
-                                        selectedFolderId,
-                                        selectedTags,
-                                        previewMetadata
-                                    )
-                                } else {
-                                    onConfirm(candidateUrl, previewMetadata)
+                            when {
+                                isMultiple -> {
+                                    val urlsList = selectedUrls.toList()
+                                    if (urlsList.isNotEmpty()) {
+                                        onSaveMultipleLinks?.invoke(
+                                            urlsList,
+                                            noteTitle.trim().takeIf { it.isNotBlank() },
+                                            noteText.trim().takeIf { it.isNotBlank() },
+                                            isPinned,
+                                            selectedFolderId,
+                                            selectedTags
+                                        )
+                                    }
                                 }
-                            } else {
-                                isValidUrl = false
+                                isNoteOnly -> {
+                                    val contentToSave = noteText.trim()
+                                    if (contentToSave.isNotBlank()) {
+                                        val titleToSave = noteTitle.trim().ifBlank {
+                                            contentToSave.lines().firstOrNull()?.take(40)?.trim() ?: "Quick Note"
+                                        }
+                                        onSaveNote?.invoke(
+                                            titleToSave,
+                                            contentToSave,
+                                            selectedFolderId,
+                                            selectedTags,
+                                            isPinned
+                                        )
+                                    }
+                                }
+                                else -> {
+                                    // Single URL or Text + URL
+                                    val candidateUrl = recognizedCapture?.primaryUrl
+                                        ?: (if (isValidUrl(noteText.trim())) noteText.trim() else null)
+                                        ?: (if (isValidUrl(localUrl.trim())) localUrl.trim() else null)
+
+                                    if (candidateUrl != null && isValidUrl(candidateUrl)) {
+                                        if (existingLink != null && duplicateOption == 0) {
+                                            onUpdateExistingLink?.invoke(
+                                                existingLink!!,
+                                                noteText.trim().takeIf { it.isNotBlank() },
+                                                selectedTags
+                                            )
+                                        } else {
+                                            val titleToSave = noteTitle.trim().takeIf { it.isNotBlank() }
+                                            val bodyToSave = noteText.trim().takeIf { it.isNotBlank() }
+                                            if (onSaveLinkNote != null) {
+                                                onSaveLinkNote(
+                                                    candidateUrl,
+                                                    titleToSave,
+                                                    bodyToSave,
+                                                    isPinned,
+                                                    selectedFolderId,
+                                                    selectedTags,
+                                                    previewMetadata
+                                                )
+                                            } else {
+                                                onConfirm(candidateUrl, previewMetadata)
+                                            }
+                                        }
+                                    } else {
+                                        isValidUrl = false
+                                    }
+                                }
                             }
                         },
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(56.dp),
-                        enabled = noteText.isNotBlank() || localUrl.isNotBlank() || detectedUrl != null,
+                        enabled = (isMultiple && selectedUrls.isNotEmpty()) ||
+                                (isNoteOnly && noteText.isNotBlank()) ||
+                                (!isMultiple && !isNoteOnly && (noteText.isNotBlank() || localUrl.isNotBlank() || recognizedCapture?.primaryUrl != null)),
                         shape = RoundedCornerShape(16.dp),
                         colors = ButtonDefaults.buttonColors(
                             containerColor = MaterialTheme.colorScheme.primary
                         )
                     ) {
+                        val iconVector = when {
+                            isMultiple -> Icons.Default.Bookmarks
+                            isNoteOnly -> Icons.Default.NoteAdd
+                            else -> Icons.Default.BookmarkAdded
+                        }
                         Icon(
-                            imageVector = Icons.Default.BookmarkAdded,
+                            imageVector = iconVector,
                             contentDescription = null,
                             modifier = Modifier.size(20.dp)
                         )
                         Spacer(modifier = Modifier.width(8.dp))
+                        val buttonText = when {
+                            isMultiple -> "Save Selected (${selectedUrls.size})"
+                            isNoteOnly -> "Save Note"
+                            existingLink != null && duplicateOption == 0 -> "Update Link Context"
+                            noteTitle.isNotBlank() || noteText.lines().size > 1 -> "Save Link & Note"
+                            else -> "Save Link"
+                        }
                         Text(
-                            text = if (noteTitle.isNotBlank() || noteText.lines().size > 1) "Save Link & Note" else "Save Link",
+                            text = buttonText,
                             style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
                         )
                     }
@@ -748,8 +1089,8 @@ fun EnhancedAddLinkBottomSheet(
                         if (trimmed.isNotBlank() && !selectedTags.contains(trimmed)) {
                             selectedTags = selectedTags + trimmed
                         }
-                        newTagName = ""
                         showAddTagDialog = false
+                        newTagName = ""
                     }
                 ) {
                     Text("Add")
@@ -770,32 +1111,33 @@ fun EnhancedAddLinkBottomSheet(
 }
 
 @Composable
-private fun CustomDragHandle() {
+fun CustomDragHandle() {
     Box(
         modifier = Modifier
             .fillMaxWidth()
             .padding(vertical = 12.dp),
         contentAlignment = Alignment.Center
     ) {
-        Box(
+        Surface(
             modifier = Modifier
                 .width(40.dp)
-                .height(4.dp)
-                .clip(MaterialTheme.shapes.extraSmall)
-                .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f))
-        )
+                .height(4.dp),
+            shape = RoundedCornerShape(2.dp),
+            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+        ) {}
     }
 }
 
 @Composable
-private fun RecentLinkItem(link: Link) {
+fun RecentLinkItem(link: Link) {
     Card(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(12.dp),
+        shape = RoundedCornerShape(14.dp),
         colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
+            containerColor = MaterialTheme.colorScheme.surfaceContainer
         ),
-        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f))
     ) {
         Row(
             modifier = Modifier
@@ -861,7 +1203,7 @@ private fun isValidUrl(url: String): Boolean {
         val patternMatches = try {
             android.util.Patterns.WEB_URL.matcher(url).matches()
         } catch (e: Exception) {
-            url.matches(Regex("""https?://[a-zA-Z0-9.\-]+(?::\d+)?(?:/[^\s]*)?"""))
+            url.matches(Regex("""https?://[a-zA-Z0-9.\-]+(?::\d+)?(?:[/?#][^\s]*)?"""))
         }
         patternMatches || url.startsWith("http://") || url.startsWith("https://")
     } catch (e: Exception) {

@@ -19,7 +19,7 @@ private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(na
 @Singleton
 class ThemePreferences @Inject constructor(
     @ApplicationContext private val context: Context
-) {
+) : com.devson.vedlink.domain.usecase.capture.ClipboardPreferenceStore {
     // Legacy keys (kept for compatibility)
     private val IS_DARK_MODE = booleanPreferencesKey("is_dark_mode")
     private val AUTO_FETCH_METADATA = booleanPreferencesKey("auto_fetch_metadata")
@@ -387,6 +387,19 @@ class ThemePreferences @Inject constructor(
     suspend fun setNavBarTransparent(transparent: Boolean) {
         context.dataStore.edit { preferences ->
             preferences[NAV_BAR_TRANSPARENT_KEY] = transparent
+        }
+    }
+
+    // Clipboard suggestion suppression
+    private val LAST_DISMISSED_CLIPBOARD_HASH_KEY = stringPreferencesKey("last_dismissed_clipboard_hash")
+
+    override val lastDismissedClipboardHash: Flow<String> = context.dataStore.data.map { preferences ->
+        preferences[LAST_DISMISSED_CLIPBOARD_HASH_KEY] ?: ""
+    }
+
+    override suspend fun setLastDismissedClipboardHash(hash: String) {
+        context.dataStore.edit { preferences ->
+            preferences[LAST_DISMISSED_CLIPBOARD_HASH_KEY] = hash
         }
     }
 }

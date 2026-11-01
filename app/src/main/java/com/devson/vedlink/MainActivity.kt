@@ -42,6 +42,10 @@ import com.devson.vedlink.ui.presentation.navigation.NavGraph
 import com.devson.vedlink.ui.presentation.navigation.Screen
 import com.devson.vedlink.ui.theme.VedLinkTheme
 import com.devson.vedlink.ui.theme.AppThemePalette
+import android.content.Intent
+import com.devson.vedlink.domain.usecase.CreateNoteUseCase
+import com.devson.vedlink.domain.usecase.capture.SaveMultipleLinksUseCase
+import com.devson.vedlink.domain.usecase.capture.CheckClipboardCaptureUseCase
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.first
@@ -73,10 +77,24 @@ class MainActivity : ComponentActivity() {
     lateinit var saveLinkUseCase: SaveLinkUseCase
 
     @Inject
+    lateinit var createNoteUseCase: CreateNoteUseCase
+
+    @Inject
+    lateinit var saveMultipleLinksUseCase: SaveMultipleLinksUseCase
+
+    @Inject
+    lateinit var checkClipboardCaptureUseCase: CheckClipboardCaptureUseCase
+
+    @Inject
     lateinit var metadataPipeline: MetadataPipeline
 
     @Inject
     lateinit var addSearchTopicUseCase: AddSearchTopicUseCase
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -117,6 +135,18 @@ class MainActivity : ComponentActivity() {
                 var prefillAddUrl by remember { mutableStateOf<String?>(null) }
                 var showAddTopicDialog by remember { mutableStateOf(false) }
                 var onNewFolderClickAction by remember { mutableStateOf<(() -> Unit)?>(null) }
+
+                LaunchedEffect(intent) {
+                    val action = intent?.action
+                    if (action == Intent.ACTION_SEND) {
+                        val text = intent?.getStringExtra(Intent.EXTRA_TEXT)
+                            ?: intent?.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString()
+                        if (!text.isNullOrBlank()) {
+                            prefillAddUrl = text
+                            showAddDialog = true
+                        }
+                    }
+                }
 
                 val pagerState = rememberPagerState(pageCount = { 4 })
                 var scrollJob by remember { mutableStateOf<Job?>(null) }
@@ -321,6 +351,75 @@ class MainActivity : ComponentActivity() {
                                     }.onFailure { e ->
                                         snackbarHostState.showSnackbar("Error: ${e.message ?: "Failed to save"}")
                                     }
+                                }
+                            },
+                            onSaveNote = { title, content, folderId, tags, isPinned ->
+                                showAddDialog = false
+                                prefillAddUrl = null
+                                scope.launch {
+                                    createNoteUseCase(
+                                        title = title,
+                                        content = content,
+                                        folderId = folderId,
+                                        isPinned = isPinned
+                                    ).onSuccess {
+                                        snackbarHostState.showSnackbar("Note saved successfully")
+                                    }.onFailure { e ->
+                                        snackbarHostState.showSnackbar("Error: ${e.message ?: "Failed to save note"}")
+                                    }
+                                }
+                            },
+                            onSaveMultipleLinks = { urls, noteTitle, noteBody, isPinned, folderId, tags ->
+                                showAddDialog = false
+                                prefillAddUrl = null
+                                scope.launch {
+                                    val batchRes = saveMultipleLinksUseCase(
+                                        urls = urls,
+                                        folderId = folderId,
+                                        tags = tags,
+                                        noteContext = noteBody,
+                                        isPinned = isPinned
+                                    )
+                                    val summary = buildString {
+                                        append("${batchRes.savedCount} saved")
+                                        if (batchRes.alreadyExistingCount > 0) {
+                                            append(", ${batchRes.alreadyExistingCount} duplicates")
+                                        }
+                                        if (batchRes.errorCount > 0) {
+                                            append(", ${batchRes.errorCount} failed")
+                                        }
+                                    }
+                                    snackbarHostState.showSnackbar(summary)
+                                }
+                            },
+                            onCheckExistingLink = { url ->
+                                saveLinkUseCase.checkExistingLink(url)
+                            },
+                            onUpdateExistingLink = { existing, noteBody, tags ->
+                                showAddDialog = false
+                                prefillAddUrl = null
+                                scope.launch {
+                                    saveLinkUseCase(
+                                        url = existing.url,
+                                        noteBodyMarkdown = noteBody,
+                                        tags = tags,
+                                        updateExistingIfDuplicate = true
+                                    ).onSuccess {
+                                        snackbarHostState.showSnackbar("Existing link updated")
+                                    }.onFailure { e ->
+                                        snackbarHostState.showSnackbar("Error: ${e.message ?: "Failed to update link"}")
+                                    }
+                                }
+                            },
+                            onOpenExistingLink = { linkId ->
+                                navController.navigate(Screen.LinkDetails.createRoute(linkId))
+                            },
+                            onCheckClipboard = { clipText ->
+                                checkClipboardCaptureUseCase.checkClipboard(clipText)
+                            },
+                            onDismissClipboard = { text ->
+                                scope.launch {
+                                    checkClipboardCaptureUseCase.dismiss(text)
                                 }
                             },
                             onAutoPaste = {},

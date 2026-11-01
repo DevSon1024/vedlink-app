@@ -96,7 +96,7 @@ class LinkSaveService : Service() {
                     )
                     result.onSuccess { saveResult ->
                         when (saveResult.status) {
-                            SaveStatus.NEWLY_SAVED -> newlySavedCount++
+                            SaveStatus.NEWLY_SAVED, SaveStatus.UPDATED_EXISTING -> newlySavedCount++
                             SaveStatus.ALREADY_EXISTS -> alreadyExistingCount++
                         }
                     }.onFailure {

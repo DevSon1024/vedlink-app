@@ -98,7 +98,7 @@ class LinkExtractor @Inject constructor() {
             val patternMatches = try {
                 Patterns.WEB_URL.matcher(url).matches()
             } catch (e: Exception) {
-                url.matches(Regex("""https?://[a-zA-Z0-9.\-]+(?::\d+)?(?:/[^\s]*)?"""))
+                url.matches(Regex("""https?://[a-zA-Z0-9.\-]+(?::\d+)?(?:[/?#][^\s]*)?"""))
             }
             patternMatches &&
                     (url.startsWith("http://") || url.startsWith("https://")) &&

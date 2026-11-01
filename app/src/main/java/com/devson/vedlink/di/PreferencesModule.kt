@@ -20,4 +20,12 @@ object PreferencesModule {
     ): ThemePreferences {
         return ThemePreferences(context)
     }
+
+    @Provides
+    @Singleton
+    fun provideClipboardPreferenceStore(
+        themePreferences: ThemePreferences
+    ): com.devson.vedlink.domain.usecase.capture.ClipboardPreferenceStore {
+        return themePreferences
+    }
 }
