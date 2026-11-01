@@ -8,15 +8,22 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 @Singleton
-class WorkManagerHelper @Inject constructor(
-    @ApplicationContext private val context: Context
+open class WorkManagerHelper @Inject constructor(
+    @ApplicationContext private val context: Context?
 ) {
-    private val workManager = WorkManager.getInstance(context)
+    private val workManager: WorkManager? by lazy {
+        try {
+            context?.let { WorkManager.getInstance(it) }
+        } catch (e: Exception) {
+            null
+        }
+    }
 
     /**
      * Enqueues a metadata fetch worker for the given URL and link ID.
      */
-    fun enqueueMetadataFetch(url: String, linkId: Int, isForcedRefresh: Boolean = false) {
+    open fun enqueueMetadataFetch(url: String, linkId: Int, isForcedRefresh: Boolean = false) {
+        val wm = workManager ?: return
         val inputData = Data.Builder()
             .putString(MetadataFetchWorker.KEY_URL, url)
             .putInt(MetadataFetchWorker.KEY_LINK_ID, linkId)
@@ -37,14 +44,14 @@ class WorkManagerHelper @Inject constructor(
             )
             .build()
 
-        workManager.enqueueUniqueWork(
+        wm.enqueueUniqueWork(
             "${MetadataFetchWorker.WORK_NAME}_$linkId",
             ExistingWorkPolicy.REPLACE,
             workRequest
         )
     }
 
-    fun cancelMetadataFetch(linkId: Int) {
-        workManager.cancelUniqueWork("${MetadataFetchWorker.WORK_NAME}_$linkId")
+    open fun cancelMetadataFetch(linkId: Int) {
+        workManager?.cancelUniqueWork("${MetadataFetchWorker.WORK_NAME}_$linkId")
     }
 }

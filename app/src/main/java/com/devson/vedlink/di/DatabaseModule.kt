@@ -2,11 +2,7 @@ package com.devson.vedlink.di
 
 import android.content.Context
 import androidx.room.Room
-import androidx.room.migration.Migration
-import androidx.sqlite.db.SupportSQLiteDatabase
-import com.devson.vedlink.data.local.dao.LinkDao
-import com.devson.vedlink.data.local.dao.FolderDao
-import com.devson.vedlink.data.local.dao.SearchTopicDao
+import com.devson.vedlink.data.local.dao.*
 import com.devson.vedlink.data.local.database.VedLinkDatabase
 import dagger.Module
 import dagger.Provides
@@ -29,8 +25,13 @@ object DatabaseModule {
             VedLinkDatabase::class.java,
             VedLinkDatabase.DATABASE_NAME
         )
-            .addMigrations(VedLinkDatabase.MIGRATION_4_5)
-            .fallbackToDestructiveMigration()
+            .addMigrations(
+                VedLinkDatabase.MIGRATION_1_2,
+                VedLinkDatabase.MIGRATION_2_3,
+                VedLinkDatabase.MIGRATION_3_4,
+                VedLinkDatabase.MIGRATION_4_5,
+                VedLinkDatabase.MIGRATION_5_6
+            )
             .build()
     }
 
@@ -50,5 +51,17 @@ object DatabaseModule {
     @Singleton
     fun provideSearchTopicDao(database: VedLinkDatabase): SearchTopicDao {
         return database.searchTopicDao()
+    }
+
+    @Provides
+    @Singleton
+    fun provideNoteDao(database: VedLinkDatabase): NoteDao {
+        return database.noteDao()
+    }
+
+    @Provides
+    @Singleton
+    fun provideTagDao(database: VedLinkDatabase): TagDao {
+        return database.tagDao()
     }
 }

@@ -90,14 +90,6 @@ class MetadataFetchWorker @AssistedInject constructor(
                 MetadataState.COMPLETED
             }
 
-            // Extract dominant color from preview image or favicon fallback on Dispatchers.Default
-            val dominantColor = try {
-                localPreviewPath?.let { previewImageEngine.extractDominantColor(it) }
-                    ?: localFaviconPath?.let { previewImageEngine.extractDominantColor(it) }
-            } catch (e: Exception) {
-                null
-            }
-
             // Estimate reading time for articles (word count / 200, minimum 1 min, or null for non-articles)
             val estimatedReadingTime = estimateReadingTime(provider, scraped.description)
 
@@ -107,7 +99,7 @@ class MetadataFetchWorker @AssistedInject constructor(
                 description = scraped.description ?: linkWithCanonical.description,
                 imageUrl = localPreviewPath ?: linkWithCanonical.imageUrl,
                 faviconUrl = localFaviconPath ?: linkWithCanonical.faviconUrl,
-                accentColorHex = dominantColor ?: linkWithCanonical.accentColorHex,
+                accentColorHex = linkWithCanonical.accentColorHex,
                 readingTimeMinutes = estimatedReadingTime ?: linkWithCanonical.readingTimeMinutes,
                 metadataState = finalState,
                 updatedAt = System.currentTimeMillis(),

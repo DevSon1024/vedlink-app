@@ -62,10 +62,14 @@ class SaveLinkUseCase @Inject constructor(
 
             // Normalize URL to get canonical representation
             val canonicalUrl = urlNormalizer.normalize(trimmedUrl)
+            val canonicalWithoutSlash = canonicalUrl.removeSuffix("/")
+            val trimmedWithoutSlash = trimmedUrl.removeSuffix("/")
 
             // Duplicate detection check at both original and canonical levels
             val existingLink = repository.getLinkByCanonicalUrl(canonicalUrl)
+                ?: repository.getLinkByCanonicalUrl(canonicalWithoutSlash)
                 ?: repository.getLinkByUrl(trimmedUrl)
+                ?: repository.getLinkByUrl(trimmedWithoutSlash)
 
             if (existingLink != null) {
                 return Result.success(

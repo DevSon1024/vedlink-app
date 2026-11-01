@@ -1,11 +1,7 @@
 package com.devson.vedlink.di
 
-import com.devson.vedlink.data.repository.LinkRepositoryImpl
-import com.devson.vedlink.data.repository.FolderRepositoryImpl
-import com.devson.vedlink.data.repository.SearchTopicRepositoryImpl
-import com.devson.vedlink.domain.repository.LinkRepository
-import com.devson.vedlink.domain.repository.FolderRepository
-import com.devson.vedlink.domain.repository.SearchTopicRepository
+import com.devson.vedlink.data.repository.*
+import com.devson.vedlink.domain.repository.*
 import dagger.Binds
 import dagger.Module
 import dagger.hilt.InstallIn
@@ -33,4 +29,16 @@ abstract class RepositoryModule {
     abstract fun bindSearchTopicRepository(
         searchTopicRepositoryImpl: SearchTopicRepositoryImpl
     ): SearchTopicRepository
+
+    @Binds
+    @Singleton
+    abstract fun bindNoteRepository(
+        noteRepositoryImpl: NoteRepositoryImpl
+    ): NoteRepository
+
+    @Binds
+    @Singleton
+    abstract fun bindTagRepository(
+        tagRepositoryImpl: TagRepositoryImpl
+    ): TagRepository
 }

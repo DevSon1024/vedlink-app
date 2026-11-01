@@ -157,8 +157,8 @@ class UrlNormalizer @Inject constructor(
         if (formatted.startsWith("http://")) {
             formatted = "https://" + formatted.substring(7)
         }
-        // Remove trailing slash in paths without query parameters to prevent duplicates like domain.com/ vs domain.com
-        if (formatted.endsWith("/") && formatted.count { it == '/' } == 3 && !formatted.contains("?")) {
+        // Remove trailing slash in paths without query parameters to prevent duplicates like domain.com/path/ vs domain.com/path
+        if (formatted.endsWith("/") && formatted.length > 8 && !formatted.endsWith("://") && !formatted.contains("?")) {
             formatted = formatted.removeSuffix("/")
         }
         return formatted
