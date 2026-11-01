@@ -20,6 +20,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -54,6 +55,13 @@ fun HomeScreen(
     val snackbarHostState = remember { SnackbarHostState() }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val configuration = LocalConfiguration.current
+    val screenWidthDp = configuration.screenWidthDp
+    val carouselCardWidth = (screenWidthDp.dp * 0.48f).coerceIn(170.dp, 215.dp)
+    val bottomColumns = if (screenWidthDp > 600) 3 else 2
+    val chunkedRecentLinks = remember(uiState.recentLinks, bottomColumns) {
+        uiState.recentLinks.chunked(bottomColumns)
+    }
 
     var showCreateNoteSheet by remember { mutableStateOf(false) }
 
@@ -100,9 +108,7 @@ fun HomeScreen(
 
     Box(modifier = Modifier.fillMaxSize()) {
         LazyColumn(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(horizontal = 16.dp),
+            modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(top = 12.dp, bottom = 96.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
@@ -112,7 +118,8 @@ fun HomeScreen(
                     query = uiState.searchQuery,
                     onQueryChange = { viewModel.onSearchQueryChanged(it) },
                     placeholderText = "Search library, notes, topics...",
-                    onSearch = { viewModel.onSearchQueryChanged(it) }
+                    onSearch = { viewModel.onSearchQueryChanged(it) },
+                    modifier = Modifier.padding(horizontal = 16.dp)
                 )
             }
 
@@ -122,7 +129,8 @@ fun HomeScreen(
                     Text(
                         text = "Results (${uiState.searchResults.size})",
                         style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                        color = MaterialTheme.colorScheme.onSurface
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.padding(horizontal = 16.dp)
                     )
                 }
 
@@ -131,7 +139,8 @@ fun HomeScreen(
                         VedLinkEmptyState(
                             title = "No matches found",
                             description = "No links or notes match \"${uiState.searchQuery}\"",
-                            icon = Icons.Outlined.SearchOff
+                            icon = Icons.Outlined.SearchOff,
+                            modifier = Modifier.padding(horizontal = 16.dp)
                         )
                     }
                 } else {
@@ -139,21 +148,23 @@ fun HomeScreen(
                         items = uiState.searchResults,
                         key = { it.itemId }
                     ) { item ->
-                        when (item) {
-                            is LibraryItem.LinkItem -> {
-                                CompactLinkCard(
-                                    link = item.link,
-                                    onClick = { onNavigateToDetails(item.link.id) },
-                                    onLongPress = {},
-                                    onFavoriteClick = { viewModel.toggleFavorite(item.link.id, item.link.isFavorite) }
-                                )
-                            }
-                            is LibraryItem.NoteItem -> {
-                                NoteCard(
-                                    note = item.note,
-                                    onClick = onNavigateToNotes,
-                                    tagNames = item.tags.map { it.name }
-                                )
+                        Box(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+                            when (item) {
+                                is LibraryItem.LinkItem -> {
+                                    CompactLinkCard(
+                                        link = item.link,
+                                        onClick = { onNavigateToDetails(item.link.id) },
+                                        onLongPress = {},
+                                        onFavoriteClick = { viewModel.toggleFavorite(item.link.id, item.link.isFavorite) }
+                                    )
+                                }
+                                is LibraryItem.NoteItem -> {
+                                    NoteCard(
+                                        note = item.note,
+                                        onClick = onNavigateToNotes,
+                                        tagNames = item.tags.map { it.name }
+                                    )
+                                }
                             }
                         }
                     }
@@ -163,7 +174,9 @@ fun HomeScreen(
                 if (uiState.showStats) {
                     item {
                         Row(
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp),
                             horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
                             HomeStatCard(
@@ -201,7 +214,9 @@ fun HomeScreen(
                 if (uiState.showQuickActions) {
                     item {
                         Row(
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp),
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             ActionChip(
@@ -243,7 +258,9 @@ fun HomeScreen(
                 if (uiState.pinnedItems.isNotEmpty()) {
                     item {
                         Row(
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
@@ -262,28 +279,31 @@ fun HomeScreen(
 
                     item {
                         LazyRow(
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                            contentPadding = PaddingValues(horizontal = 2.dp)
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            contentPadding = PaddingValues(horizontal = 16.dp)
                         ) {
                             items(
                                 items = uiState.pinnedItems,
                                 key = { it.itemId }
                             ) { item ->
-                                Box(modifier = Modifier.width(260.dp)) {
+                                Box(modifier = Modifier.width(carouselCardWidth).height(178.dp)) {
                                     when (item) {
                                         is LibraryItem.LinkItem -> {
                                             CompactLinkCard(
                                                 link = item.link,
                                                 onClick = { onNavigateToDetails(item.link.id) },
                                                 onLongPress = {},
-                                                onFavoriteClick = { viewModel.toggleFavorite(item.link.id, item.link.isFavorite) }
+                                                onFavoriteClick = { viewModel.toggleFavorite(item.link.id, item.link.isFavorite) },
+                                                isCarousel = true
                                             )
                                         }
                                         is LibraryItem.NoteItem -> {
                                             NoteCard(
                                                 note = item.note,
                                                 onClick = onNavigateToNotes,
-                                                tagNames = item.tags.map { it.name }
+                                                tagNames = item.tags.map { it.name },
+                                                isCarousel = true
                                             )
                                         }
                                     }
@@ -297,7 +317,9 @@ fun HomeScreen(
                 if (uiState.recentNotes.isNotEmpty()) {
                     item {
                         Row(
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
@@ -314,17 +336,19 @@ fun HomeScreen(
 
                     item {
                         LazyRow(
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                            contentPadding = PaddingValues(horizontal = 2.dp)
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            contentPadding = PaddingValues(horizontal = 16.dp)
                         ) {
                             items(
                                 items = uiState.recentNotes,
                                 key = { "note-${it.id}" }
                             ) { note ->
-                                Box(modifier = Modifier.width(220.dp)) {
+                                Box(modifier = Modifier.width(carouselCardWidth).height(178.dp)) {
                                     NoteCard(
                                         note = note,
-                                        onClick = onNavigateToNotes
+                                        onClick = onNavigateToNotes,
+                                        isCarousel = true
                                     )
                                 }
                             }
@@ -336,7 +360,9 @@ fun HomeScreen(
                 if (uiState.showRecentLinks) {
                     item {
                         Row(
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
@@ -358,20 +384,38 @@ fun HomeScreen(
                                 description = "Capture web links to read, research, and organize.",
                                 icon = Icons.Outlined.Bookmarks,
                                 actionLabel = "Save First Link",
-                                onActionClick = { onOpenAddLink?.invoke(null) }
+                                onActionClick = { onOpenAddLink?.invoke(null) },
+                                modifier = Modifier.padding(horizontal = 16.dp)
                             )
                         }
                     } else {
                         items(
-                            items = uiState.recentLinks,
-                            key = { "recent-link-${it.id}" }
-                        ) { link ->
-                            CompactLinkCard(
-                                link = link,
-                                onClick = { onNavigateToDetails(link.id) },
-                                onLongPress = {},
-                                onFavoriteClick = { viewModel.toggleFavorite(link.id, link.isFavorite) }
-                            )
+                            items = chunkedRecentLinks,
+                            key = { chunk -> "recent-row-" + chunk.joinToString("-") { "${it.id}" } }
+                        ) { rowLinks ->
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                rowLinks.forEach { link ->
+                                    Box(modifier = Modifier.weight(1f)) {
+                                        CompactLinkCard(
+                                            link = link,
+                                            onClick = { onNavigateToDetails(link.id) },
+                                            onLongPress = {},
+                                            onFavoriteClick = { viewModel.toggleFavorite(link.id, link.isFavorite) },
+                                            isCarousel = false
+                                        )
+                                    }
+                                }
+                                if (rowLinks.size < bottomColumns) {
+                                    repeat(bottomColumns - rowLinks.size) {
+                                        Spacer(modifier = Modifier.weight(1f))
+                                    }
+                                }
+                            }
                         }
                     }
                 }
