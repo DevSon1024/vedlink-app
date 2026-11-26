@@ -161,6 +161,9 @@ class SettingsViewModel @Inject constructor(
     val isNavBarTransparent: StateFlow<Boolean> = themePreferences.navBarTransparent
         .stateIn(viewModelScope, SharingStarted.Lazily, false)
 
+    val isLiquidGlassEnabled: StateFlow<Boolean> = themePreferences.liquidGlassEnabled
+        .stateIn(viewModelScope, SharingStarted.Lazily, true)
+
     init {
         loadStats()
         loadPreferences()
@@ -215,6 +218,12 @@ class SettingsViewModel @Inject constructor(
     fun setNavBarTransparent(transparent: Boolean) {
         viewModelScope.launch {
             themePreferences.setNavBarTransparent(transparent)
+        }
+    }
+
+    fun setLiquidGlassEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            themePreferences.setLiquidGlassEnabled(enabled)
         }
     }
 

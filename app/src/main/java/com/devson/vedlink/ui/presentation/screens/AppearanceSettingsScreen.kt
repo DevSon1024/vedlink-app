@@ -60,6 +60,7 @@ fun AppearanceSettingsScreen(
     val dynamicColor  by settingsViewModel.dynamicColor.collectAsStateWithLifecycle()
     val selectedPalette by settingsViewModel.selectedPalette.collectAsStateWithLifecycle()
     val navBarTransparent by settingsViewModel.isNavBarTransparent.collectAsStateWithLifecycle()
+    val isLiquidGlassEnabled by settingsViewModel.isLiquidGlassEnabled.collectAsStateWithLifecycle()
 
     // Status bar color handling
     val view = LocalView.current
@@ -269,6 +270,15 @@ fun AppearanceSettingsScreen(
                     subtitle  = "Content scrolls behind the system nav bar",
                     checked   = navBarTransparent,
                     onCheckedChange = { settingsViewModel.setNavBarTransparent(it) }
+                )
+
+                SettingsDivider()
+                SettingsSwitchItem(
+                    icon      = Icons.Default.BlurOn,
+                    title     = "Liquid Glass Navigation Bar",
+                    subtitle  = "Blur backdrop and semi-transparent glass capsule (disable for solid color)",
+                    checked   = isLiquidGlassEnabled,
+                    onCheckedChange = { settingsViewModel.setLiquidGlassEnabled(it) }
                 )
             }
  

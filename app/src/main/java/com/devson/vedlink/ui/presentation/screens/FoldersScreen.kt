@@ -57,6 +57,8 @@ import com.devson.vedlink.ui.presentation.components.MicroLinkCard
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import com.devson.vedlink.ui.presentation.helper.*
+import com.devson.vedlink.ui.presentation.components.SelectionActionItem
+import com.devson.vedlink.ui.presentation.components.SelectionBottomBarConfig
 import com.devson.vedlink.ui.viewmodel.FolderItem
 import com.devson.vedlink.ui.viewmodel.FoldersUiEvent
 import com.devson.vedlink.ui.viewmodel.FoldersViewModel
@@ -68,6 +70,7 @@ import kotlin.collections.get
 fun FoldersScreen(
     isActive: Boolean = false,
     onUpdateTopBarConfig: (com.devson.vedlink.ui.presentation.components.TopBarConfig) -> Unit = {},
+    onUpdateSelectionBottomBar: (SelectionBottomBarConfig) -> Unit = {},
     onNavigateToDetails: (Int) -> Unit,
     onShowNewFolderAction: (((() -> Unit)?) -> Unit) = {},
     viewModel: FoldersViewModel = hiltViewModel()
@@ -192,9 +195,49 @@ fun FoldersScreen(
         }
     }
 
+    DisposableEffect(Unit) {
+        onDispose {
+            onUpdateSelectionBottomBar(SelectionBottomBarConfig())
+        }
+    }
+
     LaunchedEffect(isActive, isSelectionMode, selectedLinks.size, activeLinks.size, selectedTab, selectedFolderDomain, selectedCustomFolderId, uiState.customFolders) {
-        if (!isActive) return@LaunchedEffect
+        if (!isActive) {
+            onUpdateSelectionBottomBar(SelectionBottomBarConfig())
+            return@LaunchedEffect
+        }
         if (isSelectionMode) {
+            onUpdateSelectionBottomBar(
+                SelectionBottomBarConfig(
+                    isSelectionMode = true,
+                    actions = listOf(
+                        SelectionActionItem(
+                            icon = Icons.Default.Favorite,
+                            label = "Favorite",
+                            onClick = {
+                                viewModel.toggleFavoriteMultiple(selectedLinks.toList())
+                                isSelectionMode = false
+                                selectedLinks = emptySet()
+                            }
+                        ),
+                        SelectionActionItem(
+                            icon = Icons.Default.Share,
+                            label = "Share",
+                            onClick = {
+                                shareMultipleLinks(context, selectedLinksData)
+                                isSelectionMode = false
+                                selectedLinks = emptySet()
+                            }
+                        ),
+                        SelectionActionItem(
+                            icon = Icons.Default.Delete,
+                            label = "Delete",
+                            isDestructive = true,
+                            onClick = { showDeleteDialog = true }
+                        )
+                    )
+                )
+            )
             onUpdateTopBarConfig(
                 com.devson.vedlink.ui.presentation.components.TopBarConfig(
                     title = "${selectedLinks.size} Selected",
@@ -207,7 +250,6 @@ fun FoldersScreen(
                         }
                     },
                     actions = {
-                        val allSelected = selectedLinks.size == activeLinks.size
                         IconButton(onClick = { handleSelectAll() }) {
                             Icon(
                                 imageVector = Icons.Default.SelectAll,
@@ -215,39 +257,11 @@ fun FoldersScreen(
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
-                        IconButton(onClick = {
-                            viewModel.toggleFavoriteMultiple(selectedLinks.toList())
-                            isSelectionMode = false
-                            selectedLinks = emptySet()
-                        }) {
-                            Icon(
-                                imageVector = Icons.Default.Favorite,
-                                contentDescription = "Favorite",
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                        IconButton(onClick = {
-                            shareMultipleLinks(context, selectedLinksData)
-                            isSelectionMode = false
-                            selectedLinks = emptySet()
-                        }) {
-                            Icon(
-                                imageVector = Icons.Default.Share,
-                                contentDescription = "Share",
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                        IconButton(onClick = { showDeleteDialog = true }) {
-                            Icon(
-                                imageVector = Icons.Default.Delete,
-                                contentDescription = "Delete",
-                                tint = MaterialTheme.colorScheme.error
-                            )
-                        }
                     }
                 )
             )
         } else {
+            onUpdateSelectionBottomBar(SelectionBottomBarConfig())
             val titleText = when {
                 selectedTab == 0 && selectedFolderDomain != null -> {
                     getCleanDomainName(selectedFolderDomain!!)

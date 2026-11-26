@@ -19,6 +19,7 @@ import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.navArgument
+import com.devson.vedlink.ui.presentation.components.SelectionBottomBarConfig
 import com.devson.vedlink.ui.presentation.components.TopBarConfig
 import com.devson.vedlink.ui.presentation.screens.*
 import com.devson.vedlink.ui.presentation.util.LinkDetailsPagerScreen
@@ -32,7 +33,8 @@ fun NavGraph(
     onShowNewFolderAction: (((() -> Unit)?) -> Unit),
     onOpenAddLink: ((String?) -> Unit)? = null,
     noteIdToEdit: Long? = null,
-    onNoteEdited: () -> Unit = {}
+    onNoteEdited: () -> Unit = {},
+    onUpdateSelectionBottomBar: (SelectionBottomBarConfig) -> Unit = {}
 ) {
     val scope = rememberCoroutineScope()
 
@@ -162,6 +164,7 @@ fun NavGraph(
                         1 -> SavedLinksScreen(
                             isActive = isActive,
                             onUpdateTopBarConfig = onUpdateConfig,
+                            onUpdateSelectionBottomBar = onUpdateSelectionBottomBar,
                             onNavigateToDetails = { linkId, linkIds ->
                                 navController.navigate(Screen.LinkDetailsPager.createRoute(linkId, linkIds))
                             }
@@ -169,6 +172,7 @@ fun NavGraph(
                         2 -> NotesScreen(
                             isActive = isActive,
                             onUpdateTopBarConfig = onUpdateConfig,
+                            onUpdateSelectionBottomBar = onUpdateSelectionBottomBar,
                             noteIdToEdit = noteIdToEdit,
                             onNoteEdited = onNoteEdited
                         )
@@ -202,6 +206,7 @@ fun NavGraph(
         composable(Screen.Folders.route) {
             FoldersScreen(
                 isActive = true,
+                onUpdateSelectionBottomBar = onUpdateSelectionBottomBar,
                 onNavigateToDetails = onNavigateToDetails,
                 onShowNewFolderAction = onShowNewFolderAction
             )
@@ -210,6 +215,7 @@ fun NavGraph(
         composable(Screen.Favorites.route) {
             FavoritesScreen(
                 isActive = true,
+                onUpdateSelectionBottomBar = onUpdateSelectionBottomBar,
                 onNavigateToDetails = onNavigateToDetails
             )
         }

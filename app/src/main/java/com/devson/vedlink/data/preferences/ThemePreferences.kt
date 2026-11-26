@@ -65,10 +65,15 @@ class ThemePreferences @Inject constructor(
 
     // Additional Appearance Preferences
     private val NAV_BAR_TRANSPARENT_KEY = booleanPreferencesKey("nav_bar_transparent")
+    private val LIQUID_GLASS_ENABLED_KEY = booleanPreferencesKey("liquid_glass_enabled")
 
     // Flows
     val isDarkMode: Flow<Boolean> = context.dataStore.data.map { preferences ->
         preferences[IS_DARK_MODE] ?: false
+    }
+
+    val liquidGlassEnabled: Flow<Boolean> = context.dataStore.data.map { preferences ->
+        preferences[LIQUID_GLASS_ENABLED_KEY] ?: true
     }
 
     val autoFetchMetadata: Flow<Boolean> = context.dataStore.data.map { preferences ->
@@ -357,6 +362,12 @@ class ThemePreferences @Inject constructor(
     suspend fun setAmoledMode(enabled: Boolean) {
         context.dataStore.edit { preferences ->
             preferences[AMOLED_MODE_KEY] = enabled
+        }
+    }
+
+    suspend fun setLiquidGlassEnabled(enabled: Boolean) {
+        context.dataStore.edit { preferences ->
+            preferences[LIQUID_GLASS_ENABLED_KEY] = enabled
         }
     }
 

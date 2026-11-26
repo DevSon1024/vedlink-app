@@ -27,6 +27,7 @@ android {
     defaultConfig {
         applicationId = "com.devson.vedlink"
         minSdk = 26
+
         targetSdk = 35
         versionCode = 105
         versionName = "1.0.5"
@@ -220,4 +221,4 @@ dependencies {
 
 ksp {
     arg("room.schemaLocation", "$projectDir/schemas")
-}
+}

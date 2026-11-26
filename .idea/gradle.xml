@@ -13,7 +13,6 @@
             <option value="$PROJECT_DIR$/app" />
           </set>
         </option>
-        <option name="myGradleHome" value="C:\Gradle\gradle-8.7" />
       </GradleProjectSettings>
     </option>
     <option name="parallelModelFetch" value="true" />

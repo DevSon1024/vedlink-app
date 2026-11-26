@@ -27,6 +27,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.devson.vedlink.domain.model.Note
 import com.devson.vedlink.ui.presentation.components.*
 import com.devson.vedlink.ui.viewmodel.NotesUiEvent
+import com.devson.vedlink.ui.presentation.components.SelectionActionItem
+import com.devson.vedlink.ui.presentation.components.SelectionBottomBarConfig
 import com.devson.vedlink.ui.viewmodel.NotesViewModel
 import kotlinx.coroutines.flow.collectLatest
 
@@ -34,6 +36,7 @@ import kotlinx.coroutines.flow.collectLatest
 fun NotesScreen(
     isActive: Boolean = false,
     onUpdateTopBarConfig: (TopBarConfig) -> Unit = {},
+    onUpdateSelectionBottomBar: (SelectionBottomBarConfig) -> Unit = {},
     noteIdToEdit: Long? = null,
     onNoteEdited: () -> Unit = {},
     viewModel: NotesViewModel = hiltViewModel()
@@ -113,6 +116,12 @@ fun NotesScreen(
         }
     }
 
+    DisposableEffect(Unit) {
+        onDispose {
+            onUpdateSelectionBottomBar(SelectionBottomBarConfig())
+        }
+    }
+
     LaunchedEffect(
         isActive,
         isSelectionMode,
@@ -121,8 +130,68 @@ fun NotesScreen(
         uiState.isTrashView,
         uiState.layoutMode
     ) {
-        if (!isActive) return@LaunchedEffect
+        if (!isActive) {
+            onUpdateSelectionBottomBar(SelectionBottomBarConfig())
+            return@LaunchedEffect
+        }
         if (isSelectionMode) {
+            val actions = buildList {
+                if (!uiState.isTrashView) {
+                    add(
+                        SelectionActionItem(
+                            icon = Icons.Outlined.Label,
+                            label = "Tag",
+                            onClick = { showBulkTagDialog = true }
+                        )
+                    )
+                    add(
+                        SelectionActionItem(
+                            icon = Icons.Outlined.Folder,
+                            label = "Folder",
+                            onClick = { showBulkMoveFolderDialog = true }
+                        )
+                    )
+                    add(
+                        SelectionActionItem(
+                            icon = Icons.Outlined.PushPin,
+                            label = "Pin",
+                            onClick = { viewModel.togglePinMultiple(selectedNoteIdsList) }
+                        )
+                    )
+                    add(
+                        SelectionActionItem(
+                            icon = Icons.Outlined.Archive,
+                            label = "Archive",
+                            onClick = { viewModel.toggleArchiveMultiple(selectedNoteIdsList) }
+                        )
+                    )
+                } else {
+                    add(
+                        SelectionActionItem(
+                            icon = Icons.Outlined.Restore,
+                            label = "Restore",
+                            onClick = {
+                                viewModel.restoreNotes(selectedNoteIdsList)
+                                exitSelectionMode()
+                            }
+                        )
+                    )
+                }
+                add(
+                    SelectionActionItem(
+                        icon = Icons.Default.Delete,
+                        label = "Delete",
+                        isDestructive = true,
+                        onClick = { showDeleteConfirmDialog = true }
+                    )
+                )
+            }
+            onUpdateSelectionBottomBar(
+                SelectionBottomBarConfig(
+                    isSelectionMode = true,
+                    actions = actions
+                )
+            )
             onUpdateTopBarConfig(
                 TopBarConfig(
                     title = "${selectedNoteIdsList.size} Selected",
@@ -138,40 +207,11 @@ fun NotesScreen(
                                 contentDescription = "Select all"
                             )
                         }
-
-                        if (!uiState.isTrashView) {
-                            IconButton(onClick = { showBulkTagDialog = true }) {
-                                Icon(Icons.Outlined.Label, contentDescription = "Assign tag")
-                            }
-                            IconButton(onClick = { showBulkMoveFolderDialog = true }) {
-                                Icon(Icons.Outlined.Folder, contentDescription = "Move to folder")
-                            }
-                            IconButton(onClick = { viewModel.togglePinMultiple(selectedNoteIdsList) }) {
-                                Icon(Icons.Outlined.PushPin, contentDescription = "Pin")
-                            }
-                            IconButton(onClick = { viewModel.toggleArchiveMultiple(selectedNoteIdsList) }) {
-                                Icon(Icons.Outlined.Archive, contentDescription = "Archive")
-                            }
-                        } else {
-                            IconButton(onClick = {
-                                viewModel.restoreNotes(selectedNoteIdsList)
-                                exitSelectionMode()
-                            }) {
-                                Icon(Icons.Outlined.Restore, contentDescription = "Restore")
-                            }
-                        }
-
-                        IconButton(onClick = { showDeleteConfirmDialog = true }) {
-                            Icon(
-                                Icons.Default.Delete,
-                                contentDescription = if (uiState.isTrashView) "Delete Permanently" else "Move to Trash",
-                                tint = MaterialTheme.colorScheme.error
-                            )
-                        }
                     }
                 )
             )
         } else {
+            onUpdateSelectionBottomBar(SelectionBottomBarConfig())
             val titleText = when {
                 uiState.isTrashView -> "Trash (${uiState.deletedNotesCount})"
                 uiState.isArchivedView -> "Archived Notes"

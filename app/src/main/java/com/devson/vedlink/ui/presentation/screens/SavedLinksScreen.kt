@@ -38,6 +38,7 @@ import kotlinx.coroutines.flow.collectLatest
 fun SavedLinksScreen(
     isActive: Boolean = false,
     onUpdateTopBarConfig: (TopBarConfig) -> Unit = {},
+    onUpdateSelectionBottomBar: (SelectionBottomBarConfig) -> Unit = {},
     onNavigateToDetails: (linkId: Int, linkIds: List<Int>) -> Unit,
     viewModel: SavedLinksViewModel = hiltViewModel()
 ) {
@@ -103,9 +104,56 @@ fun SavedLinksScreen(
         }
     }
 
+    DisposableEffect(Unit) {
+        onDispose {
+            onUpdateSelectionBottomBar(SelectionBottomBarConfig())
+        }
+    }
+
     LaunchedEffect(isActive, isSelectionMode, selectedLinksList, uiState.links.size, uiState.layoutMode, uiState.sortOrder) {
-        if (!isActive) return@LaunchedEffect
+        if (!isActive) {
+            onUpdateSelectionBottomBar(SelectionBottomBarConfig())
+            return@LaunchedEffect
+        }
         if (isSelectionMode) {
+            onUpdateSelectionBottomBar(
+                SelectionBottomBarConfig(
+                    isSelectionMode = true,
+                    actions = listOf(
+                        SelectionActionItem(
+                            icon = Icons.Outlined.Star,
+                            label = "Favorite",
+                            onClick = { viewModel.toggleFavoriteMultiple(selectedLinksList) }
+                        ),
+                        SelectionActionItem(
+                            icon = Icons.Outlined.Label,
+                            label = "Tag",
+                            onClick = { showBulkTagDialog = true }
+                        ),
+                        SelectionActionItem(
+                            icon = Icons.Outlined.Folder,
+                            label = "Folder",
+                            onClick = { showBulkMoveFolderDialog = true }
+                        ),
+                        SelectionActionItem(
+                            icon = Icons.Outlined.PushPin,
+                            label = "Pin",
+                            onClick = { viewModel.togglePinMultiple(selectedLinksList) }
+                        ),
+                        SelectionActionItem(
+                            icon = Icons.Outlined.Archive,
+                            label = "Archive",
+                            onClick = { viewModel.toggleArchiveMultiple(selectedLinksList) }
+                        ),
+                        SelectionActionItem(
+                            icon = Icons.Default.Delete,
+                            label = "Delete",
+                            isDestructive = true,
+                            onClick = { showDeleteDialog = true }
+                        )
+                    )
+                )
+            )
             onUpdateTopBarConfig(
                 TopBarConfig(
                     title = "${selectedLinksList.size} Selected",
@@ -121,34 +169,11 @@ fun SavedLinksScreen(
                                 contentDescription = "Select all"
                             )
                         }
-                        IconButton(onClick = {
-                            viewModel.toggleFavoriteMultiple(selectedLinksList)
-                        }) {
-                            Icon(Icons.Outlined.Star, contentDescription = "Favorite")
-                        }
-                        IconButton(onClick = { showBulkTagDialog = true }) {
-                            Icon(Icons.Outlined.Label, contentDescription = "Assign tag")
-                        }
-                        IconButton(onClick = { showBulkMoveFolderDialog = true }) {
-                            Icon(Icons.Outlined.Folder, contentDescription = "Move to folder")
-                        }
-                        IconButton(onClick = {
-                            viewModel.togglePinMultiple(selectedLinksList)
-                        }) {
-                            Icon(Icons.Outlined.PushPin, contentDescription = "Pin")
-                        }
-                        IconButton(onClick = {
-                            viewModel.toggleArchiveMultiple(selectedLinksList)
-                        }) {
-                            Icon(Icons.Outlined.Archive, contentDescription = "Archive")
-                        }
-                        IconButton(onClick = { showDeleteDialog = true }) {
-                            Icon(Icons.Default.Delete, contentDescription = "Delete", tint = MaterialTheme.colorScheme.error)
-                        }
                     }
                 )
             )
         } else {
+            onUpdateSelectionBottomBar(SelectionBottomBarConfig())
             onUpdateTopBarConfig(
                 TopBarConfig(
                     title = "Saved Links",

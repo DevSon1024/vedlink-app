@@ -36,8 +36,15 @@ import com.devson.vedlink.domain.usecase.AddSearchTopicUseCase
 import com.devson.vedlink.domain.util.LinkExtractor
 import com.devson.vedlink.ui.presentation.components.EnhancedAddLinkBottomSheet
 import com.devson.vedlink.ui.presentation.components.ExpandableMultiFab
-import com.devson.vedlink.ui.presentation.components.ModernBoxedBottomNavBar
-import com.devson.vedlink.ui.presentation.components.VedLinkBottomNavBar
+import com.devson.vedlink.ui.presentation.components.CapsuleNavigationBar
+import com.devson.vedlink.ui.presentation.components.CapsuleSelectionBar
+import com.devson.vedlink.ui.presentation.components.SelectionBottomBarConfig
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.layer.drawLayer
+import androidx.compose.ui.graphics.rememberGraphicsLayer
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import com.devson.vedlink.ui.presentation.navigation.NavGraph
 import com.devson.vedlink.ui.presentation.navigation.Screen
 import com.devson.vedlink.ui.theme.VedLinkTheme
@@ -123,6 +130,7 @@ class MainActivity : ComponentActivity() {
             val colorSchemePref by themePreferences.colorScheme.collectAsState(initial = 0)
             val dynamicColor by themePreferences.dynamicColor.collectAsState(initial = false)
             val isNavBarTransparent by themePreferences.navBarTransparent.collectAsState(initial = false)
+            val isLiquidGlassEnabled by themePreferences.liquidGlassEnabled.collectAsState(initial = true)
 
             val forceDark = when (themeMode) {
                 1 -> false
@@ -400,8 +408,30 @@ class MainActivity : ComponentActivity() {
                     allLinks.sortedByDescending { it.createdAt }.take(10)
                 }
 
+                var selectionBottomBarConfig by remember { mutableStateOf(SelectionBottomBarConfig()) }
+                val showBottomBar = effectiveRoute in listOf(
+                    Screen.Home.route,
+                    Screen.SavedLinks.route,
+                    Screen.Notes.route,
+                    Screen.Library.route,
+                    Screen.Folders.route,
+                    Screen.Favorites.route
+                )
+                LaunchedEffect(effectiveRoute, showBottomBar) {
+                    if (!showBottomBar) {
+                        selectionBottomBarConfig = SelectionBottomBarConfig()
+                    }
+                }
+
+                val backdropLayer = rememberGraphicsLayer()
+                var containerOffsetInRoot by remember { mutableStateOf(Offset.Zero) }
+
                 Box(
-                    modifier = Modifier.fillMaxSize()
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .onGloballyPositioned { coords ->
+                            containerOffsetInRoot = coords.positionInRoot()
+                        }
                 ) {
                     Scaffold(
                         modifier = Modifier.fillMaxSize(),
@@ -409,18 +439,13 @@ class MainActivity : ComponentActivity() {
                         contentWindowInsets = WindowInsets(0, 0, 0, 0),
                         snackbarHost = { SnackbarHost(snackbarHostState) },
                         bottomBar = {
-                            val showBottomBar = effectiveRoute in listOf(
-                                Screen.Home.route,
-                                Screen.SavedLinks.route,
-                                Screen.Notes.route,
-                                Screen.Library.route,
-                                Screen.Folders.route,
-                                Screen.Favorites.route
-                            )
-                            if (showBottomBar) {
-                                ModernBoxedBottomNavBar(
+                            Box(modifier = Modifier.fillMaxWidth()) {
+                                CapsuleNavigationBar(
+                                    visible = showBottomBar && !selectionBottomBarConfig.isSelectionMode,
                                     currentRoute = effectiveRoute,
-                                    isNavBarTransparent = isNavBarTransparent,
+                                    liquidGlassEnabled = isLiquidGlassEnabled,
+                                    backdropLayer = if (isLiquidGlassEnabled) backdropLayer else null,
+                                    containerOffsetInRoot = containerOffsetInRoot,
                                     onNavigate = { route ->
                                         val targetIndex = mainPages.indexOf(route)
                                         if (targetIndex != -1) {
@@ -438,13 +463,32 @@ class MainActivity : ComponentActivity() {
                                         showAddDialog = true
                                     }
                                 )
+
+                                CapsuleSelectionBar(
+                                    visible = showBottomBar && selectionBottomBarConfig.isSelectionMode,
+                                    actions = selectionBottomBarConfig.actions,
+                                    liquidGlassEnabled = isLiquidGlassEnabled,
+                                    backdropLayer = if (isLiquidGlassEnabled) backdropLayer else null,
+                                    containerOffsetInRoot = containerOffsetInRoot
+                                )
                             }
                         }
-                    ) { paddingValues ->
+                    ) { _ ->
                         Box(
                             modifier = Modifier
                                 .fillMaxSize()
-                                .padding(bottom = paddingValues.calculateBottomPadding())
+                                .then(
+                                    if (showBottomBar && isLiquidGlassEnabled) {
+                                        Modifier.drawWithContent {
+                                            backdropLayer.record {
+                                                this@drawWithContent.drawContent()
+                                            }
+                                            drawLayer(backdropLayer)
+                                        }
+                                    } else {
+                                        Modifier
+                                    }
+                                )
                         ) {
                              NavGraph(
                                  navController = navController,
@@ -458,7 +502,8 @@ class MainActivity : ComponentActivity() {
                                      showAddDialog = true
                                  },
                                  noteIdToEdit = noteIdToEdit,
-                                 onNoteEdited = { noteIdToEdit = null }
+                                 onNoteEdited = { noteIdToEdit = null },
+                                 onUpdateSelectionBottomBar = { selectionBottomBarConfig = it }
                              )
                         }
                     }

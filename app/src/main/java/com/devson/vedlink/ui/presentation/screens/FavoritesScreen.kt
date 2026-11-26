@@ -40,6 +40,8 @@ import com.devson.vedlink.ui.presentation.components.LinkViewSettingsBottomSheet
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import com.devson.vedlink.ui.presentation.helper.*
+import com.devson.vedlink.ui.presentation.components.SelectionActionItem
+import com.devson.vedlink.ui.presentation.components.SelectionBottomBarConfig
 import com.devson.vedlink.ui.viewmodel.FavoritesUiEvent
 import com.devson.vedlink.ui.viewmodel.FavoritesViewModel
 import com.devson.vedlink.ui.viewmodel.SettingsViewModel
@@ -49,6 +51,7 @@ import com.devson.vedlink.ui.viewmodel.SettingsViewModel
 fun FavoritesScreen(
     isActive: Boolean = false,
     onUpdateTopBarConfig: (com.devson.vedlink.ui.presentation.components.TopBarConfig) -> Unit = {},
+    onUpdateSelectionBottomBar: (SelectionBottomBarConfig) -> Unit = {},
     onNavigateToDetails: (Int) -> Unit,
     viewModel: FavoritesViewModel = hiltViewModel()
 ) {
@@ -72,9 +75,49 @@ fun FavoritesScreen(
         }
     }
 
+    DisposableEffect(Unit) {
+        onDispose {
+            onUpdateSelectionBottomBar(SelectionBottomBarConfig())
+        }
+    }
+
     LaunchedEffect(isActive, isSelectionMode, selectedLinks.size, uiState.favoriteLinks.size, uiState.isGridView) {
-        if (!isActive) return@LaunchedEffect
+        if (!isActive) {
+            onUpdateSelectionBottomBar(SelectionBottomBarConfig())
+            return@LaunchedEffect
+        }
         if (isSelectionMode) {
+            onUpdateSelectionBottomBar(
+                SelectionBottomBarConfig(
+                    isSelectionMode = true,
+                    actions = listOf(
+                        SelectionActionItem(
+                            icon = Icons.Default.Favorite,
+                            label = "Unfavorite",
+                            onClick = {
+                                viewModel.toggleFavoriteMultiple(selectedLinks.toList())
+                                isSelectionMode = false
+                                selectedLinks = emptySet()
+                            }
+                        ),
+                        SelectionActionItem(
+                            icon = Icons.Default.Share,
+                            label = "Share",
+                            onClick = {
+                                shareMultipleLinks(context, uiState.favoriteLinks.filter { selectedLinks.contains(it.id) })
+                                isSelectionMode = false
+                                selectedLinks = emptySet()
+                            }
+                        ),
+                        SelectionActionItem(
+                            icon = Icons.Default.Delete,
+                            label = "Delete",
+                            isDestructive = true,
+                            onClick = { showDeleteDialog = true }
+                        )
+                    )
+                )
+            )
             onUpdateTopBarConfig(
                 com.devson.vedlink.ui.presentation.components.TopBarConfig(
                     title = "${selectedLinks.size} Selected",
@@ -101,39 +144,11 @@ fun FavoritesScreen(
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
-                        IconButton(onClick = {
-                            viewModel.toggleFavoriteMultiple(selectedLinks.toList())
-                            isSelectionMode = false
-                            selectedLinks = emptySet()
-                        }) {
-                            Icon(
-                                imageVector = Icons.Default.Favorite,
-                                contentDescription = "Favorite",
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                        IconButton(onClick = {
-                            shareMultipleLinks(context, uiState.favoriteLinks.filter { selectedLinks.contains(it.id) })
-                            isSelectionMode = false
-                            selectedLinks = emptySet()
-                        }) {
-                            Icon(
-                                imageVector = Icons.Default.Share,
-                                contentDescription = "Share",
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                        IconButton(onClick = { showDeleteDialog = true }) {
-                            Icon(
-                                imageVector = Icons.Default.Delete,
-                                contentDescription = "Delete",
-                                tint = MaterialTheme.colorScheme.error
-                            )
-                        }
                     }
                 )
             )
         } else {
+            onUpdateSelectionBottomBar(SelectionBottomBarConfig())
             onUpdateTopBarConfig(
                 com.devson.vedlink.ui.presentation.components.TopBarConfig(
                     title = "Favorites",
