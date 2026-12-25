@@ -2,19 +2,19 @@ package com.devson.vedlink.ui.presentation.navigation
 
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
 import androidx.navigation.NavHostController
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.navArgument
 import com.devson.vedlink.ui.presentation.screens.LinksScreen
+import com.devson.vedlink.ui.screens.collections.CollectionsScreen
+import com.devson.vedlink.ui.screens.collections.FolderDetailScreen
+import com.devson.vedlink.ui.screens.details.LinkDetailsPagerScreen
+import com.devson.vedlink.ui.screens.notes.NoteEditorScreen
+import com.devson.vedlink.ui.screens.notes.NotesScreen
+import com.devson.vedlink.ui.screens.settings.SettingsScreen
 
 @Composable
 fun NavGraph(navController: NavHostController) {
@@ -35,31 +35,64 @@ fun NavGraph(navController: NavHostController) {
         }
 
         composable(Screen.Collections.route) {
-            PhasePlaceholderScreen(title = "Collections")
+            CollectionsScreen(
+                onOpenFolder = { folderId ->
+                    navController.navigate(Screen.FolderDetail.createFolderRoute(folderId))
+                },
+                onOpenDomain = { domain ->
+                    navController.navigate(Screen.FolderDetail.createDomainRoute(domain))
+                }
+            )
         }
 
         composable(Screen.Notes.route) {
-            PhasePlaceholderScreen(title = "Notes")
+            NotesScreen(
+                onCreateNote = {
+                    navController.navigate(Screen.NoteEditor.createRoute())
+                },
+                onOpenNote = { noteId ->
+                    navController.navigate(Screen.NoteEditor.createRoute(noteId))
+                }
+            )
         }
 
         composable(Screen.Settings.route) {
-            PhasePlaceholderScreen(title = "Settings")
+            SettingsScreen()
         }
 
         composable(
             route = Screen.LinkDetails.route,
             arguments = listOf(navArgument("linkId") { type = NavType.LongType })
-        ) { backStackEntry ->
-            val linkId = backStackEntry.arguments?.getLong("linkId") ?: 0L
-            PhasePlaceholderScreen(title = "Link Details #$linkId")
+        ) {
+            LinkDetailsPagerScreen(
+                onNavigateBack = { navController.popBackStack() }
+            )
         }
 
         composable(
             route = Screen.FolderDetail.route,
-            arguments = listOf(navArgument("folderId") { type = NavType.LongType })
+            arguments = listOf(
+                navArgument("folderId") {
+                    type = NavType.LongType
+                    defaultValue = -1L
+                },
+                navArgument("domain") {
+                    type = NavType.StringType
+                    nullable = true
+                    defaultValue = null
+                }
+            )
         ) { backStackEntry ->
-            val folderId = backStackEntry.arguments?.getLong("folderId") ?: 0L
-            PhasePlaceholderScreen(title = "Folder #$folderId")
+            val folderId = backStackEntry.arguments?.getLong("folderId")?.takeIf { it > 0L }
+            val domain = backStackEntry.arguments?.getString("domain")
+            FolderDetailScreen(
+                folderId = folderId,
+                domain = domain,
+                onNavigateBack = { navController.popBackStack() },
+                onLinkClick = { linkId ->
+                    navController.navigate(Screen.LinkDetails.createRoute(linkId))
+                }
+            )
         }
 
         composable(
@@ -70,15 +103,12 @@ fun NavGraph(navController: NavHostController) {
                     defaultValue = -1L
                 }
             )
-        ) {
-            PhasePlaceholderScreen(title = "Note Editor")
+        ) { backStackEntry ->
+            val noteId = backStackEntry.arguments?.getLong("noteId")?.takeIf { it > 0L }
+            NoteEditorScreen(
+                noteId = noteId,
+                onNavigateBack = { navController.popBackStack() }
+            )
         }
-    }
-}
-
-@Composable
-private fun PhasePlaceholderScreen(title: String) {
-    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        Text(text = title, style = MaterialTheme.typography.titleLarge)
     }
 }

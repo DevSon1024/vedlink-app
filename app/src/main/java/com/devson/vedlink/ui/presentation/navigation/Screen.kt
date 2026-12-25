@@ -1,5 +1,7 @@
 package com.devson.vedlink.ui.presentation.navigation
 
+import android.net.Uri
+
 sealed class Screen(val route: String) {
     data object Links : Screen("links")
     data object Collections : Screen("collections")
@@ -10,8 +12,9 @@ sealed class Screen(val route: String) {
         fun createRoute(linkId: Long) = "link_details/$linkId"
     }
 
-    data object FolderDetail : Screen("folder_detail/{folderId}") {
-        fun createRoute(folderId: Long) = "folder_detail/$folderId"
+    data object FolderDetail : Screen("folder_detail?folderId={folderId}&domain={domain}") {
+        fun createFolderRoute(folderId: Long) = "folder_detail?folderId=$folderId"
+        fun createDomainRoute(domain: String) = "folder_detail?domain=${Uri.encode(domain)}"
     }
 
     data object NoteEditor : Screen("note_editor?noteId={noteId}") {

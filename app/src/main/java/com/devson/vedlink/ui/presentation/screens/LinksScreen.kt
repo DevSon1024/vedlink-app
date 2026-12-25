@@ -18,10 +18,10 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.DriveFileMove
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Delete
-import androidx.compose.material.icons.rounded.DriveFileMove
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.Tune
@@ -94,7 +94,7 @@ fun LinksScreen(
                             Icon(Icons.Rounded.Star, contentDescription = "Favorite")
                         }
                         IconButton(onClick = { showFolderDialog = true }) {
-                            Icon(Icons.Rounded.DriveFileMove, contentDescription = "Move to Folder")
+                            Icon(Icons.AutoMirrored.Rounded.DriveFileMove, contentDescription = "Move to Folder")
                         }
                         IconButton(onClick = {
                             viewModel.deleteLinks(selectedIds.toList())
