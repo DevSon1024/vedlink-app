@@ -1,264 +1,222 @@
 package com.devson.vedlink.data.receiver
 
 import android.content.Intent
-import android.net.Uri
-import android.os.Build
 import android.os.Bundle
 import android.widget.Toast
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Button
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.lifecycleScope
-import com.devson.vedlink.MainActivity
-import com.devson.vedlink.domain.model.SaveStatus
-import com.devson.vedlink.domain.usecase.CreateNoteUseCase
-import com.devson.vedlink.domain.usecase.SaveLinkUseCase
-import com.devson.vedlink.domain.usecase.capture.ClassifyInputUseCase
-import com.devson.vedlink.domain.usecase.capture.InputClassification
-import com.devson.vedlink.domain.usecase.capture.SaveMultipleLinksUseCase
+import com.devson.vedlink.data.local.entity.FolderEntity
+import com.devson.vedlink.data.local.entity.LinkEntity
+import com.devson.vedlink.data.local.entity.MetadataStatus
+import com.devson.vedlink.data.network.UrlSanitizer
+import com.devson.vedlink.data.repository.FolderRepository
+import com.devson.vedlink.data.repository.LinkRepository
+import com.devson.vedlink.data.worker.WorkManagerHelper
+import com.devson.vedlink.ui.theme.VedLinkTheme
 import dagger.hilt.android.AndroidEntryPoint
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import javax.inject.Inject
 
 @AndroidEntryPoint
 class LinkReceiverActivity : ComponentActivity() {
 
     @Inject
-    lateinit var classifyInputUseCase: ClassifyInputUseCase
+    lateinit var urlSanitizer: UrlSanitizer
 
     @Inject
-    lateinit var saveLinkUseCase: SaveLinkUseCase
+    lateinit var linkRepository: LinkRepository
 
     @Inject
-    lateinit var saveMultipleLinksUseCase: SaveMultipleLinksUseCase
+    lateinit var folderRepository: FolderRepository
 
     @Inject
-    lateinit var createNoteUseCase: CreateNoteUseCase
-
-    private var isProcessed = false
+    lateinit var workManagerHelper: WorkManagerHelper
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        handleIncomingIntent(intent)
-    }
+        val rawText = extractSharedText(intent)
+        val sanitizedUrl = urlSanitizer.extractFirstUrl(rawText)
 
-    override fun onNewIntent(intent: Intent) {
-        super.onNewIntent(intent)
-        setIntent(intent)
-        handleIncomingIntent(intent)
-    }
-
-    private fun handleIncomingIntent(intent: Intent?) {
-        if (isProcessed) return
-        if (intent == null) {
+        if (sanitizedUrl == null) {
+            Toast.makeText(this, "No valid link found", Toast.LENGTH_SHORT).show()
             finish()
             return
         }
 
-        val action = intent.action
-        if (action != Intent.ACTION_SEND && action != Intent.ACTION_SEND_MULTIPLE) {
-            finish()
-            return
-        }
+        val domain = urlSanitizer.extractDomain(sanitizedUrl)
+        val subject = intent?.getStringExtra(Intent.EXTRA_SUBJECT)
+            ?: intent?.getStringExtra(Intent.EXTRA_TITLE)
 
-        isProcessed = true
+        lifecycleScope.launch {
+            val existing = linkRepository.getLinkByNormalizedUrl(sanitizedUrl)
+            val savedId = if (existing != null) {
+                existing.id
+            } else {
+                val now = System.currentTimeMillis()
+                val newId = linkRepository.insertLink(
+                    LinkEntity(
+                        url = sanitizedUrl,
+                        originalUrl = sanitizedUrl,
+                        normalizedUrl = sanitizedUrl,
+                        title = subject?.takeIf { it.isNotBlank() },
+                        domain = domain,
+                        metadataStatus = MetadataStatus.PENDING.name,
+                        createdAt = now,
+                        updatedAt = now
+                    )
+                )
+                workManagerHelper.enqueueMetadataFetch(newId, sanitizedUrl)
+                newId
+            }
 
-        val subject = intent.getStringExtra(Intent.EXTRA_SUBJECT)
-            ?: intent.getStringExtra(Intent.EXTRA_TITLE)
-
-        val textParts = mutableListOf<String>()
-        val mediaUris = mutableListOf<String>()
-
-        // 1. Process single-send extras
-        intent.getStringExtra(Intent.EXTRA_TEXT)?.let { textParts.add(it) }
-        if (textParts.isEmpty()) {
-            intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.let { textParts.add(it.toString()) }
-        }
-
-        // 2. Process multiple-send extras
-        intent.getStringArrayListExtra(Intent.EXTRA_TEXT)?.let { textParts.addAll(it) }
-        intent.getCharSequenceArrayListExtra(Intent.EXTRA_TEXT)?.forEach { textParts.add(it.toString()) }
-
-        // 3. Process stream URIs
-        @Suppress("DEPRECATION")
-        val singleStream = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            intent.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)
-        } else {
-            intent.getParcelableExtra<Uri>(Intent.EXTRA_STREAM)
-        }
-        singleStream?.let { mediaUris.add(it.toString()) }
-
-        @Suppress("DEPRECATION")
-        val streamList = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            intent.getParcelableArrayListExtra(Intent.EXTRA_STREAM, Uri::class.java)
-        } else {
-            intent.getParcelableArrayListExtra<Uri>(Intent.EXTRA_STREAM)
-        }
-        streamList?.forEach { uri -> uri?.let { mediaUris.add(it.toString()) } }
-
-        // 4. Inspect ClipData fallback
-        val clipData = intent.clipData
-        if (clipData != null) {
-            for (i in 0 until clipData.itemCount) {
-                val item = clipData.getItemAt(i)
-                item.text?.let { textParts.add(it.toString()) }
-                item.uri?.let { mediaUris.add(it.toString()) }
+            setContent {
+                VedLinkTheme {
+                    QuickShareDialog(
+                        url = sanitizedUrl,
+                        alreadyExists = existing != null,
+                        initialFolderId = existing?.folderId,
+                        folderRepository = folderRepository,
+                        onSelectFolder = { folderId ->
+                            lifecycleScope.launch {
+                                linkRepository.moveToFolder(listOf(savedId), folderId)
+                            }
+                        },
+                        onDismiss = { finish() }
+                    )
+                }
             }
         }
+    }
 
-        val combinedRawText = textParts.distinct().joinToString("\n\n").trim()
+    private fun extractSharedText(intent: Intent?): String? {
+        if (intent == null) return null
+        val action = intent.action
+        if (action != Intent.ACTION_SEND && action != Intent.ACTION_SEND_MULTIPLE) return null
 
-        val classification = classifyInputUseCase(
-            rawText = combinedRawText,
-            subject = subject,
-            mediaUris = mediaUris.distinct()
-        )
+        intent.getStringExtra(Intent.EXTRA_TEXT)?.let { if (it.isNotBlank()) return it }
+        intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString()?.let { if (it.isNotBlank()) return it }
+        intent.getStringArrayListExtra(Intent.EXTRA_TEXT)?.firstOrNull { it.isNotBlank() }?.let { return it }
 
-        lifecycleScope.launch(Dispatchers.IO) {
-            when (classification) {
-                is InputClassification.PureUrl -> {
-                    // Case A: Pure URL -> Save LinkEntity, do NOT create NoteEntity, show "Link saved Successfully", navigate to LinkDetails
-                    try {
-                        val result = saveLinkUseCase(
-                            url = classification.url,
-                            title = classification.automatedTitle,
-                            checkDuplicate = true
-                        )
-                        result.onSuccess { saveResult ->
-                            withContext(Dispatchers.Main) {
-                                val toastMsg = when (saveResult.status) {
-                                    SaveStatus.ALREADY_EXISTS -> "Link already exists in library"
-                                    else -> "Link saved Successfully"
-                                }
-                                Toast.makeText(this@LinkReceiverActivity, toastMsg, Toast.LENGTH_SHORT).show()
+        val clip = intent.clipData ?: return null
+        for (i in 0 until clip.itemCount) {
+            val text = clip.getItemAt(i).coerceToText(this)?.toString()
+            if (!text.isNullOrBlank()) return text
+        }
+        return null
+    }
+}
 
-                                val mainIntent = Intent(this@LinkReceiverActivity, MainActivity::class.java).apply {
-                                    this.action = Intent.ACTION_VIEW
-                                    this.flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
-                                    putExtra(MainActivity.EXTRA_NAVIGATE_LINK_ID, saveResult.linkId.toInt())
-                                }
-                                startActivity(mainIntent)
-                                finish()
-                            }
-                        }.onFailure { err ->
-                            withContext(Dispatchers.Main) {
-                                Toast.makeText(this@LinkReceiverActivity, "Failed to save link: ${err.message ?: "Invalid URL"}", Toast.LENGTH_SHORT).show()
-                                finish()
-                            }
-                        }
-                    } catch (e: Exception) {
-                        withContext(Dispatchers.Main) {
-                            Toast.makeText(this@LinkReceiverActivity, "Error saving link: ${e.message}", Toast.LENGTH_SHORT).show()
-                            finish()
-                        }
-                    }
-                }
-                is InputClassification.UrlWithText -> {
-                    // Case B: URL with text -> Create NoteEntity, preserve all content, extract URL and preview, navigate to Note Editor
-                    try {
-                        val noteResult = createNoteUseCase(
-                            title = classification.suggestedTitle ?: "",
-                            content = classification.fullContent
-                        )
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun QuickShareDialog(
+    url: String,
+    alreadyExists: Boolean,
+    initialFolderId: Long?,
+    folderRepository: FolderRepository,
+    onSelectFolder: (Long?) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val folders by folderRepository.getAllFolders().collectAsState(initial = emptyList<FolderEntity>())
+    var selectedFolderId by remember { mutableStateOf(initialFolderId) }
+    val scope = rememberCoroutineScope()
 
-                        // Also extract URL and create link preview record asynchronously
-                        try {
-                            saveLinkUseCase(
-                                url = classification.url,
-                                noteBodyMarkdown = classification.fullContent,
-                                checkDuplicate = true
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(24.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Surface(
+            shape = RoundedCornerShape(24.dp),
+            tonalElevation = 6.dp,
+            shadowElevation = 12.dp,
+            color = MaterialTheme.colorScheme.surface,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(modifier = Modifier.padding(20.dp)) {
+                Text(
+                    text = if (alreadyExists) "Already in VedLink" else "Saved to VedLink",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Spacer(modifier = Modifier.height(6.dp))
+                Text(
+                    text = url,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+
+                if (folders.isNotEmpty()) {
+                    Spacer(modifier = Modifier.height(14.dp))
+                    Text(
+                        text = "Folder",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        folders.forEach { folder ->
+                            val isSelected = selectedFolderId == folder.id
+                            FilterChip(
+                                selected = isSelected,
+                                onClick = {
+                                    val next = if (isSelected) null else folder.id
+                                    selectedFolderId = next
+                                    scope.launch { onSelectFolder(next) }
+                                },
+                                label = { Text(folder.name, maxLines = 1) }
                             )
-                        } catch (ignored: Exception) {}
-
-                        noteResult.onSuccess { createdNote ->
-                            withContext(Dispatchers.Main) {
-                                Toast.makeText(this@LinkReceiverActivity, "Note saved successfully", Toast.LENGTH_SHORT).show()
-
-                                val mainIntent = Intent(this@LinkReceiverActivity, MainActivity::class.java).apply {
-                                    this.action = Intent.ACTION_VIEW
-                                    this.flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
-                                    putExtra(MainActivity.EXTRA_NAVIGATE_NOTE_ID, createdNote.id)
-                                }
-                                startActivity(mainIntent)
-                                finish()
-                            }
-                        }.onFailure { err ->
-                            withContext(Dispatchers.Main) {
-                                Toast.makeText(this@LinkReceiverActivity, "Failed to save note: ${err.message}", Toast.LENGTH_SHORT).show()
-                                finish()
-                            }
-                        }
-                    } catch (e: Exception) {
-                        withContext(Dispatchers.Main) {
-                            Toast.makeText(this@LinkReceiverActivity, "Error saving note: ${e.message}", Toast.LENGTH_SHORT).show()
-                            finish()
                         }
                     }
                 }
-                is InputClassification.PlainText -> {
-                    // Case C: Plain text -> Create standalone note, open Note Editor
-                    try {
-                        val noteResult = createNoteUseCase(
-                            title = classification.suggestedTitle ?: "",
-                            content = classification.content
-                        )
-                        noteResult.onSuccess { createdNote ->
-                            withContext(Dispatchers.Main) {
-                                Toast.makeText(this@LinkReceiverActivity, "Note saved successfully", Toast.LENGTH_SHORT).show()
 
-                                val mainIntent = Intent(this@LinkReceiverActivity, MainActivity::class.java).apply {
-                                    this.action = Intent.ACTION_VIEW
-                                    this.flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
-                                    putExtra(MainActivity.EXTRA_NAVIGATE_NOTE_ID, createdNote.id)
-                                }
-                                startActivity(mainIntent)
-                                finish()
-                            }
-                        }.onFailure { err ->
-                            withContext(Dispatchers.Main) {
-                                Toast.makeText(this@LinkReceiverActivity, "Failed to save note: ${err.message}", Toast.LENGTH_SHORT).show()
-                                finish()
-                            }
-                        }
-                    } catch (e: Exception) {
-                        withContext(Dispatchers.Main) {
-                            Toast.makeText(this@LinkReceiverActivity, "Error saving note: ${e.message}", Toast.LENGTH_SHORT).show()
-                            finish()
-                        }
+                Spacer(modifier = Modifier.height(16.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End
+                ) {
+                    TextButton(onClick = onDismiss) {
+                        Text("Close")
                     }
-                }
-                is InputClassification.MultipleUrls -> {
-                    try {
-                        val batchResult = saveMultipleLinksUseCase(
-                            urls = classification.urls,
-                            noteContext = classification.remainingText.takeIf { it.isNotBlank() }
-                        )
-                        withContext(Dispatchers.Main) {
-                            val msg = when {
-                                batchResult.savedCount > 0 -> "${batchResult.savedCount} link(s) saved"
-                                batchResult.alreadyExistingCount > 0 -> "All links already exist in library"
-                                else -> "Failed to save links"
-                            }
-                            Toast.makeText(this@LinkReceiverActivity, msg, Toast.LENGTH_SHORT).show()
-
-                            val mainIntent = Intent(this@LinkReceiverActivity, MainActivity::class.java).apply {
-                                this.action = Intent.ACTION_VIEW
-                                this.flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
-                            }
-                            startActivity(mainIntent)
-                            finish()
-                        }
-                    } catch (e: Exception) {
-                        withContext(Dispatchers.Main) {
-                            Toast.makeText(this@LinkReceiverActivity, "Error saving links: ${e.message}", Toast.LENGTH_SHORT).show()
-                            finish()
-                        }
-                    }
-                }
-                is InputClassification.Empty -> {
-                    withContext(Dispatchers.Main) {
-                        Toast.makeText(this@LinkReceiverActivity, "No valid content to save", Toast.LENGTH_SHORT).show()
-                        finish()
+                    Button(onClick = onDismiss) {
+                        Text("Done")
                     }
                 }
             }
