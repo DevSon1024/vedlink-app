@@ -42,7 +42,6 @@ import com.devson.vedlink.data.local.entity.MetadataStatus
 import com.devson.vedlink.data.network.UrlSanitizer
 import com.devson.vedlink.data.repository.FolderRepository
 import com.devson.vedlink.data.repository.LinkRepository
-import com.devson.vedlink.data.worker.WorkManagerHelper
 import com.devson.vedlink.ui.theme.VedLinkTheme
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.launch
@@ -59,9 +58,6 @@ class LinkReceiverActivity : ComponentActivity() {
 
     @Inject
     lateinit var folderRepository: FolderRepository
-
-    @Inject
-    lateinit var workManagerHelper: WorkManagerHelper
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -96,7 +92,7 @@ class LinkReceiverActivity : ComponentActivity() {
                         updatedAt = now
                     )
                 )
-                workManagerHelper.enqueueMetadataFetch(newId, sanitizedUrl)
+                linkRepository.triggerImmediateAndWorkerFetch(newId, sanitizedUrl)
                 newId
             }
 

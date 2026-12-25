@@ -15,7 +15,6 @@ import com.devson.vedlink.data.preferences.SortOrder
 import com.devson.vedlink.data.repository.FolderRepository
 import com.devson.vedlink.data.repository.LinkRepository
 import com.devson.vedlink.data.repository.TagRepository
-import com.devson.vedlink.data.worker.WorkManagerHelper
 import com.devson.vedlink.ui.components.LinkCardDisplayOptions
 import com.devson.vedlink.ui.components.LinkUiItem
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -57,8 +56,7 @@ class LinksViewModel @Inject constructor(
     private val tagRepository: TagRepository,
     private val appPreferences: AppPreferences,
     private val metadataFetcher: LinkMetadataFetcher,
-    private val urlSanitizer: UrlSanitizer,
-    private val workManagerHelper: WorkManagerHelper
+    private val urlSanitizer: UrlSanitizer
 ) : ViewModel() {
 
     private val searchQuery = MutableStateFlow("")
@@ -220,7 +218,7 @@ class LinksViewModel @Inject constructor(
             tagRepository.removeAllTagsFromLink(editingId)
             tagNames.forEach { tagRepository.addTagToLink(editingId, it) }
             if (!hasMetadata) {
-                workManagerHelper.enqueueMetadataFetch(editingId, normalized)
+                linkRepository.triggerImmediateAndWorkerFetch(editingId, normalized)
             }
         } else {
             val existing = linkRepository.getLinkByNormalizedUrl(normalized)
@@ -246,9 +244,13 @@ class LinksViewModel @Inject constructor(
             }
             tagNames.forEach { tagRepository.addTagToLink(targetId, it) }
             if (!hasMetadata) {
-                workManagerHelper.enqueueMetadataFetch(targetId, normalized)
+                linkRepository.triggerImmediateAndWorkerFetch(targetId, normalized)
             }
         }
+    }
+
+    fun refreshAllMissingMetadata() = viewModelScope.launch {
+        linkRepository.refreshAllMissingMetadata()
     }
 
     private fun LinkEntity.toUiItem(): LinkUiItem {

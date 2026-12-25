@@ -55,6 +55,9 @@ interface LinkDao {
     @Query("SELECT * FROM links WHERE id = :id LIMIT 1")
     suspend fun getLinkByIdSync(id: Long): LinkEntity?
 
+    @Query("SELECT * FROM links WHERE metadataStatus != 'LOADED' OR title IS NULL OR title = ''")
+    suspend fun getLinksMissingMetadata(): List<LinkEntity>
+
     @Query("SELECT * FROM links WHERE normalizedUrl = :normalizedUrl LIMIT 1")
     suspend fun getLinkByNormalizedUrl(normalizedUrl: String): LinkEntity?
 

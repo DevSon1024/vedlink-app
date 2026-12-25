@@ -8,6 +8,8 @@ import coil.ImageLoaderFactory
 import coil.disk.DiskCache
 import coil.memory.MemoryCache
 import dagger.hilt.android.HiltAndroidApp
+import okhttp3.OkHttpClient
+import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 
 @HiltAndroidApp
@@ -22,7 +24,25 @@ class VedLinkApplication : Application(), Configuration.Provider, ImageLoaderFac
             .build()
 
     override fun newImageLoader(): ImageLoader {
+        val coilOkHttp = OkHttpClient.Builder()
+            .connectTimeout(10, TimeUnit.SECONDS)
+            .readTimeout(15, TimeUnit.SECONDS)
+            .followRedirects(true)
+            .followSslRedirects(true)
+            .addInterceptor { chain ->
+                val req = chain.request().newBuilder()
+                    .header(
+                        "User-Agent",
+                        "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36"
+                    )
+                    .header("Accept", "image/avif,image/webp,image/apng,image/*,*/*;q=0.8")
+                    .build()
+                chain.proceed(req)
+            }
+            .build()
+
         return ImageLoader.Builder(this)
+            .okHttpClient(coilOkHttp)
             .memoryCache {
                 MemoryCache.Builder(this)
                     .maxSizePercent(0.20)
