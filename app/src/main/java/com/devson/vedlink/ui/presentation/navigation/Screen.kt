@@ -1,28 +1,21 @@
 package com.devson.vedlink.ui.presentation.navigation
 
 sealed class Screen(val route: String) {
-    object Home : Screen("home")
-    object SavedLinks : Screen("saved_links")
-    object Notes : Screen("notes")
-    object Library : Screen("library")
-    object Folders : Screen("folders")
-    object Favorites : Screen("favorites")
-    object Settings : Screen("settings")
-    object About : Screen("about")
-    object Appearance : Screen("appearance")
-    object CustomizeHome : Screen("customize_home")
-    object SearchTopics : Screen("search_topics")
+    data object Links : Screen("links")
+    data object Collections : Screen("collections")
+    data object Notes : Screen("notes")
+    data object Settings : Screen("settings")
 
-    // Legacy single-link details route kept for back-compat from HomeScreen / FavoritesScreen
-    object LinkDetails : Screen("link_details/{linkId}") {
-        fun createRoute(linkId: Int) = "link_details/$linkId"
+    data object LinkDetails : Screen("link_details/{linkId}") {
+        fun createRoute(linkId: Long) = "link_details/$linkId"
     }
 
-    // New swipeable pager route — carries the tapped ID and the full ordered list
-    object LinkDetailsPager : Screen("link_details_pager/{initialLinkId}/{linkIds}") {
-        fun createRoute(initialLinkId: Int, linkIds: List<Int>): String {
-            val encoded = linkIds.joinToString(",")
-            return "link_details_pager/$initialLinkId/$encoded"
-        }
+    data object FolderDetail : Screen("folder_detail/{folderId}") {
+        fun createRoute(folderId: Long) = "folder_detail/$folderId"
+    }
+
+    data object NoteEditor : Screen("note_editor?noteId={noteId}") {
+        fun createRoute(noteId: Long? = null) =
+            if (noteId != null) "note_editor?noteId=$noteId" else "note_editor"
     }
 }
