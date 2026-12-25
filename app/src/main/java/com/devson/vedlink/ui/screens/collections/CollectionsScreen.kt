@@ -99,7 +99,10 @@ fun CollectionsScreen(
         },
         floatingActionButton = {
             if (activeTab == CollectionTab.CUSTOM_FOLDERS) {
-                FloatingActionButton(onClick = { showCreateDialog = true }) {
+                FloatingActionButton(
+                    onClick = { showCreateDialog = true },
+                    modifier = Modifier.padding(bottom = 88.dp)
+                ) {
                     Icon(Icons.Rounded.Add, contentDescription = "New Folder")
                 }
             }
@@ -136,7 +139,7 @@ fun CollectionsScreen(
                     } else if (uiState.layoutMode == LayoutMode.GRID) {
                         LazyVerticalGrid(
                             columns = GridCells.Fixed(2),
-                            contentPadding = PaddingValues(12.dp),
+                            contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 112.dp),
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
                             verticalArrangement = Arrangement.spacedBy(10.dp),
                             modifier = Modifier.fillMaxSize()
@@ -155,7 +158,7 @@ fun CollectionsScreen(
                         }
                     } else {
                         LazyColumn(
-                            contentPadding = PaddingValues(12.dp),
+                            contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 112.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp),
                             modifier = Modifier.fillMaxSize()
                         ) {
@@ -180,7 +183,7 @@ fun CollectionsScreen(
                     } else if (uiState.layoutMode == LayoutMode.GRID) {
                         LazyVerticalGrid(
                             columns = GridCells.Fixed(2),
-                            contentPadding = PaddingValues(12.dp),
+                            contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 112.dp),
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
                             verticalArrangement = Arrangement.spacedBy(10.dp),
                             modifier = Modifier.fillMaxSize()
@@ -199,7 +202,7 @@ fun CollectionsScreen(
                         }
                     } else {
                         LazyColumn(
-                            contentPadding = PaddingValues(12.dp),
+                            contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 112.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp),
                             modifier = Modifier.fillMaxSize()
                         ) {

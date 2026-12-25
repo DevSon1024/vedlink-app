@@ -27,6 +27,7 @@ import javax.inject.Inject
 data class SettingsUiState(
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val dynamicColor: Boolean = false,
+    val liquidGlassNavBar: Boolean = true,
     val cacheSizeBytes: Long = 0L,
     val isBusy: Boolean = false
 )
@@ -46,12 +47,14 @@ class SettingsViewModel @Inject constructor(
     val uiState: StateFlow<SettingsUiState> = combine(
         appPreferences.themeMode,
         appPreferences.dynamicColor,
+        appPreferences.liquidGlassNavBar,
         cacheSizeBytes,
         isBusy
-    ) { theme, dynamic, cache, busy ->
+    ) { theme, dynamic, liquidGlass, cache, busy ->
         SettingsUiState(
             themeMode = theme,
             dynamicColor = dynamic,
+            liquidGlassNavBar = liquidGlass,
             cacheSizeBytes = cache,
             isBusy = busy
         )
@@ -71,6 +74,10 @@ class SettingsViewModel @Inject constructor(
 
     fun setDynamicColor(enabled: Boolean) = viewModelScope.launch {
         appPreferences.setDynamicColor(enabled)
+    }
+
+    fun setLiquidGlassNavBar(enabled: Boolean) = viewModelScope.launch {
+        appPreferences.setLiquidGlassNavBar(enabled)
     }
 
     fun refreshCacheSize() = viewModelScope.launch {

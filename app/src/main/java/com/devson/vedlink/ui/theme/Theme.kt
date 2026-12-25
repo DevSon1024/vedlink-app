@@ -2,6 +2,7 @@ package com.devson.vedlink.ui.theme
 
 import android.app.Activity
 import android.os.Build
+import android.provider.Settings
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
@@ -14,6 +15,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
@@ -56,6 +58,8 @@ private val DarkColorScheme = darkColorScheme(
     surfaceContainerHighest = VedLinkSurfaceHighestDark,
     outlineVariant = VedLinkOutlineVariantDark
 )
+
+val LocalReducedMotion = staticCompositionLocalOf { false }
 
 val VedLinkShapes = Shapes(
     extraSmall = RoundedCornerShape(8.dp),
@@ -102,6 +106,16 @@ fun VedLinkTheme(
     }
 
     val appSurfaces = remember(colorScheme) { resolveAppSurfaceTokens(colorScheme) }
+    val context = LocalContext.current
+    val isReducedMotion = remember(context) {
+        runCatching {
+            Settings.Global.getFloat(
+                context.contentResolver,
+                Settings.Global.ANIMATOR_DURATION_SCALE,
+                1f
+            ) == 0f
+        }.getOrDefault(false)
+    }
 
     val view = LocalView.current
     if (!view.isInEditMode) {
@@ -118,7 +132,10 @@ fun VedLinkTheme(
         }
     }
 
-    CompositionLocalProvider(LocalAppSurfaceTokens provides appSurfaces) {
+    CompositionLocalProvider(
+        LocalAppSurfaceTokens provides appSurfaces,
+        LocalReducedMotion provides isReducedMotion
+    ) {
         MaterialTheme(
             colorScheme = colorScheme,
             typography = Typography,

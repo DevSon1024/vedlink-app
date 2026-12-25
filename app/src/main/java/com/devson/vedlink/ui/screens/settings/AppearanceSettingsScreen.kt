@@ -9,6 +9,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Contrast
 import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.LightMode
@@ -85,6 +86,24 @@ fun AppearanceSettingsScreen(
                         onClick = { viewModel.setThemeMode(mode) }
                     )
                 }
+            }
+
+            ExpressiveSectionHeader(title = "Navigation Bar")
+            ExpressiveSegmentedGroup {
+                ExpressiveSegmentedRow(
+                    title = "Liquid Glass Navigation Bar",
+                    subtitle = "Translucent frosted capsule bar with specular rim (uses solid surface when off or on low-RAM/older devices)",
+                    icon = Icons.Rounded.AutoAwesome,
+                    iconContainerColor = MaterialTheme.colorScheme.secondaryContainer,
+                    iconTint = MaterialTheme.colorScheme.onSecondaryContainer,
+                    trailingContent = {
+                        Switch(
+                            checked = uiState.liquidGlassNavBar,
+                            onCheckedChange = viewModel::setLiquidGlassNavBar
+                        )
+                    },
+                    onClick = { viewModel.setLiquidGlassNavBar(!uiState.liquidGlassNavBar) }
+                )
             }
 
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {

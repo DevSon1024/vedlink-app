@@ -50,6 +50,7 @@ class AppPreferences @Inject constructor(
         val SHOW_TAGS = booleanPreferencesKey("show_tags")
         val SHOW_DATE = booleanPreferencesKey("show_date")
         val FOLDER_LAYOUT_MODE = stringPreferencesKey("folder_layout_mode")
+        val LIQUID_GLASS_NAV_BAR = booleanPreferencesKey("liquid_glass_nav_bar")
     }
 
     val themeMode: Flow<ThemeMode> = context.appDataStore.data.map { prefs ->
@@ -96,6 +97,10 @@ class AppPreferences @Inject constructor(
             .getOrDefault(LayoutMode.GRID)
     }
 
+    val liquidGlassNavBar: Flow<Boolean> = context.appDataStore.data.map { prefs ->
+        prefs[Keys.LIQUID_GLASS_NAV_BAR] ?: true
+    }
+
     suspend fun setThemeMode(mode: ThemeMode) {
         context.appDataStore.edit { it[Keys.THEME_MODE] = mode.name }
     }
@@ -134,5 +139,9 @@ class AppPreferences @Inject constructor(
 
     suspend fun setFolderLayoutMode(mode: LayoutMode) {
         context.appDataStore.edit { it[Keys.FOLDER_LAYOUT_MODE] = mode.name }
+    }
+
+    suspend fun setLiquidGlassNavBar(enabled: Boolean) {
+        context.appDataStore.edit { it[Keys.LIQUID_GLASS_NAV_BAR] = enabled }
     }
 }

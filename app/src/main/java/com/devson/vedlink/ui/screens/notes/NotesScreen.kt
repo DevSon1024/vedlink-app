@@ -104,7 +104,10 @@ fun NotesScreen(
             }
         },
         floatingActionButton = {
-            FloatingActionButton(onClick = onCreateNote) {
+            FloatingActionButton(
+                onClick = onCreateNote,
+                modifier = Modifier.padding(bottom = 88.dp)
+            ) {
                 Icon(Icons.Rounded.Add, contentDescription = "New Note")
             }
         }
@@ -125,7 +128,7 @@ fun NotesScreen(
         } else if (uiState.isGrid) {
             LazyVerticalGrid(
                 columns = GridCells.Fixed(2),
-                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 112.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
                 modifier = Modifier
@@ -163,7 +166,7 @@ fun NotesScreen(
             }
         } else {
             LazyColumn(
-                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 112.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
                 modifier = Modifier
                     .fillMaxSize()
