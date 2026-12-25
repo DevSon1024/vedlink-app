@@ -1,0 +1,138 @@
+package com.devson.vedlink.data.preferences
+
+import android.content.Context
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.preferencesDataStore
+import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
+import javax.inject.Inject
+import javax.inject.Singleton
+
+enum class ThemeMode {
+    SYSTEM,
+    LIGHT,
+    DARK,
+    AMOLED
+}
+
+enum class LayoutMode {
+    GRID,
+    LIST
+}
+
+enum class SortOrder {
+    NEWEST,
+    OLDEST,
+    TITLE_AZ,
+    DOMAIN
+}
+
+private val Context.appDataStore: DataStore<Preferences> by preferencesDataStore(name = "vedlink_prefs")
+
+@Singleton
+class AppPreferences @Inject constructor(
+    @ApplicationContext private val context: Context
+) {
+    private object Keys {
+        val THEME_MODE = stringPreferencesKey("theme_mode")
+        val DYNAMIC_COLOR = booleanPreferencesKey("dynamic_color")
+        val LINK_LAYOUT_MODE = stringPreferencesKey("link_layout_mode")
+        val LINK_GRID_COLUMNS = intPreferencesKey("link_grid_columns")
+        val LINK_SORT_ORDER = stringPreferencesKey("link_sort_order")
+        val SHOW_FAVICON = booleanPreferencesKey("show_favicon")
+        val SHOW_URL = booleanPreferencesKey("show_url")
+        val SHOW_TAGS = booleanPreferencesKey("show_tags")
+        val SHOW_DATE = booleanPreferencesKey("show_date")
+        val FOLDER_LAYOUT_MODE = stringPreferencesKey("folder_layout_mode")
+    }
+
+    val themeMode: Flow<ThemeMode> = context.appDataStore.data.map { prefs ->
+        runCatching { ThemeMode.valueOf(prefs[Keys.THEME_MODE] ?: ThemeMode.SYSTEM.name) }
+            .getOrDefault(ThemeMode.SYSTEM)
+    }
+
+    val dynamicColor: Flow<Boolean> = context.appDataStore.data.map { prefs ->
+        prefs[Keys.DYNAMIC_COLOR] ?: false
+    }
+
+    val linkLayoutMode: Flow<LayoutMode> = context.appDataStore.data.map { prefs ->
+        runCatching { LayoutMode.valueOf(prefs[Keys.LINK_LAYOUT_MODE] ?: LayoutMode.GRID.name) }
+            .getOrDefault(LayoutMode.GRID)
+    }
+
+    val linkGridColumns: Flow<Int> = context.appDataStore.data.map { prefs ->
+        (prefs[Keys.LINK_GRID_COLUMNS] ?: 2).coerceIn(2, 3)
+    }
+
+    val linkSortOrder: Flow<SortOrder> = context.appDataStore.data.map { prefs ->
+        runCatching { SortOrder.valueOf(prefs[Keys.LINK_SORT_ORDER] ?: SortOrder.NEWEST.name) }
+            .getOrDefault(SortOrder.NEWEST)
+    }
+
+    val showFavicon: Flow<Boolean> = context.appDataStore.data.map { prefs ->
+        prefs[Keys.SHOW_FAVICON] ?: true
+    }
+
+    val showUrl: Flow<Boolean> = context.appDataStore.data.map { prefs ->
+        prefs[Keys.SHOW_URL] ?: true
+    }
+
+    val showTags: Flow<Boolean> = context.appDataStore.data.map { prefs ->
+        prefs[Keys.SHOW_TAGS] ?: true
+    }
+
+    val showDate: Flow<Boolean> = context.appDataStore.data.map { prefs ->
+        prefs[Keys.SHOW_DATE] ?: true
+    }
+
+    val folderLayoutMode: Flow<LayoutMode> = context.appDataStore.data.map { prefs ->
+        runCatching { LayoutMode.valueOf(prefs[Keys.FOLDER_LAYOUT_MODE] ?: LayoutMode.GRID.name) }
+            .getOrDefault(LayoutMode.GRID)
+    }
+
+    suspend fun setThemeMode(mode: ThemeMode) {
+        context.appDataStore.edit { it[Keys.THEME_MODE] = mode.name }
+    }
+
+    suspend fun setDynamicColor(enabled: Boolean) {
+        context.appDataStore.edit { it[Keys.DYNAMIC_COLOR] = enabled }
+    }
+
+    suspend fun setLinkLayoutMode(mode: LayoutMode) {
+        context.appDataStore.edit { it[Keys.LINK_LAYOUT_MODE] = mode.name }
+    }
+
+    suspend fun setLinkGridColumns(columns: Int) {
+        context.appDataStore.edit { it[Keys.LINK_GRID_COLUMNS] = columns.coerceIn(2, 3) }
+    }
+
+    suspend fun setLinkSortOrder(order: SortOrder) {
+        context.appDataStore.edit { it[Keys.LINK_SORT_ORDER] = order.name }
+    }
+
+    suspend fun setShowFavicon(show: Boolean) {
+        context.appDataStore.edit { it[Keys.SHOW_FAVICON] = show }
+    }
+
+    suspend fun setShowUrl(show: Boolean) {
+        context.appDataStore.edit { it[Keys.SHOW_URL] = show }
+    }
+
+    suspend fun setShowTags(show: Boolean) {
+        context.appDataStore.edit { it[Keys.SHOW_TAGS] = show }
+    }
+
+    suspend fun setShowDate(show: Boolean) {
+        context.appDataStore.edit { it[Keys.SHOW_DATE] = show }
+    }
+
+    suspend fun setFolderLayoutMode(mode: LayoutMode) {
+        context.appDataStore.edit { it[Keys.FOLDER_LAYOUT_MODE] = mode.name }
+    }
+}

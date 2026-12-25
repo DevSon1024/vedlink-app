@@ -181,8 +181,7 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.8.7")
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.8.7")
 
-    // Android Link Preview for unified metadata fetching
-    implementation("com.github.vishalkumarsinghvi:Android-Link-Preview:1.1")
+    // Jsoup for HTML metadata parsing
     implementation("org.jsoup:jsoup:1.18.1")
 
     // Coil for image loading
@@ -203,9 +202,6 @@ dependencies {
 
     // QR Code generation
     implementation("com.google.zxing:core:3.5.3")
-
-    // Accompanist for system UI
-    implementation("com.google.accompanist:accompanist-systemuicontroller:0.36.0")
 
     // Testing
     testImplementation("junit:junit:4.13.2")

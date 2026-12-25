@@ -1,15 +1,13 @@
 package com.devson.vedlink.di
 
-import android.content.Context
+import com.devson.vedlink.domain.util.LinkExtractor
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
-import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import okhttp3.OkHttpClient
-import com.devson.vedlink.domain.util.LinkExtractor
 import okhttp3.logging.HttpLoggingInterceptor
 import java.util.concurrent.TimeUnit
 import javax.inject.Qualifier
@@ -44,9 +42,7 @@ object AppModule {
 
     @Provides
     @Singleton
-    fun provideLinkExtractor(): LinkExtractor {
-        return LinkExtractor()
-    }
+    fun provideLinkExtractor(): LinkExtractor = LinkExtractor()
 
     @Provides
     @IoDispatcher
