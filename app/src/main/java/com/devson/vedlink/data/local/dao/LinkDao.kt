@@ -10,6 +10,9 @@ interface LinkDao {
     @Query("SELECT * FROM links ORDER BY isPinned DESC, createdAt DESC")
     fun getAllLinks(): Flow<List<LinkEntity>>
 
+    @Query("SELECT * FROM links ORDER BY createdAt ASC")
+    suspend fun getAllLinksSync(): List<LinkEntity>
+
     @Query("SELECT * FROM links WHERE id = :id")
     suspend fun getLinkById(id: Int): LinkEntity?
 
@@ -60,6 +63,12 @@ interface LinkDao {
 
     @Query("UPDATE links SET isPinned = :isPinned, updatedAt = :updatedAt WHERE id = :linkId")
     suspend fun togglePin(linkId: Long, isPinned: Boolean, updatedAt: Long)
+
+    @Query("UPDATE links SET lastHealthCheckAt = :checkedAt, healthStatus = :status, healthStatusCode = :code WHERE id = :linkId")
+    suspend fun updateLinkHealth(linkId: Int, checkedAt: Long, status: String, code: Int?)
+
+    @Query("UPDATE links SET cachedArticleContent = :content, cachedArticleAuthor = :author, readingTimeMinutes = :readingTime WHERE id = :linkId")
+    suspend fun updateCachedArticle(linkId: Int, content: String?, author: String?, readingTime: Int?)
 
     @Query("SELECT COUNT(*) FROM links")
     suspend fun getLinksCount(): Int

@@ -3,6 +3,8 @@ package com.devson.vedlink.ui.presentation.navigation
 sealed class Screen(val route: String) {
     object Home : Screen("home")
     object SavedLinks : Screen("saved_links")
+    object Notes : Screen("notes")
+    object Library : Screen("library")
     object Folders : Screen("folders")
     object Favorites : Screen("favorites")
     object Settings : Screen("settings")

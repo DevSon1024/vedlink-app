@@ -19,7 +19,7 @@ private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(na
 @Singleton
 class ThemePreferences @Inject constructor(
     @ApplicationContext private val context: Context
-) {
+) : com.devson.vedlink.domain.usecase.capture.ClipboardPreferenceStore {
     // Legacy keys (kept for compatibility)
     private val IS_DARK_MODE = booleanPreferencesKey("is_dark_mode")
     private val AUTO_FETCH_METADATA = booleanPreferencesKey("auto_fetch_metadata")
@@ -65,10 +65,15 @@ class ThemePreferences @Inject constructor(
 
     // Additional Appearance Preferences
     private val NAV_BAR_TRANSPARENT_KEY = booleanPreferencesKey("nav_bar_transparent")
+    private val LIQUID_GLASS_ENABLED_KEY = booleanPreferencesKey("liquid_glass_enabled")
 
     // Flows
     val isDarkMode: Flow<Boolean> = context.dataStore.data.map { preferences ->
         preferences[IS_DARK_MODE] ?: false
+    }
+
+    val liquidGlassEnabled: Flow<Boolean> = context.dataStore.data.map { preferences ->
+        preferences[LIQUID_GLASS_ENABLED_KEY] ?: true
     }
 
     val autoFetchMetadata: Flow<Boolean> = context.dataStore.data.map { preferences ->
@@ -360,6 +365,12 @@ class ThemePreferences @Inject constructor(
         }
     }
 
+    suspend fun setLiquidGlassEnabled(enabled: Boolean) {
+        context.dataStore.edit { preferences ->
+            preferences[LIQUID_GLASS_ENABLED_KEY] = enabled
+        }
+    }
+
     // Home section visibility setters
     suspend fun setHomeShowStats(show: Boolean) {
         context.dataStore.edit { preferences ->
@@ -387,6 +398,19 @@ class ThemePreferences @Inject constructor(
     suspend fun setNavBarTransparent(transparent: Boolean) {
         context.dataStore.edit { preferences ->
             preferences[NAV_BAR_TRANSPARENT_KEY] = transparent
+        }
+    }
+
+    // Clipboard suggestion suppression
+    private val LAST_DISMISSED_CLIPBOARD_HASH_KEY = stringPreferencesKey("last_dismissed_clipboard_hash")
+
+    override val lastDismissedClipboardHash: Flow<String> = context.dataStore.data.map { preferences ->
+        preferences[LAST_DISMISSED_CLIPBOARD_HASH_KEY] ?: ""
+    }
+
+    override suspend fun setLastDismissedClipboardHash(hash: String) {
+        context.dataStore.edit { preferences ->
+            preferences[LAST_DISMISSED_CLIPBOARD_HASH_KEY] = hash
         }
     }
 }

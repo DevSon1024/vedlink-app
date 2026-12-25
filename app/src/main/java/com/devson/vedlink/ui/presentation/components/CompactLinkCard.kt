@@ -64,6 +64,7 @@ fun CompactLinkCard(
     showUrl: Boolean = true,
     showTags: Boolean = true,
     showDate: Boolean = true,
+    isCarousel: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     var showMenu by remember { mutableStateOf(false) }
@@ -81,10 +82,11 @@ fun CompactLinkCard(
         }
     }
 
-    val cardShape = RoundedCornerShape(20.dp)
+    val cardShape = RoundedCornerShape(if (isCarousel) 16.dp else 20.dp)
     Card(
         modifier = modifier
             .fillMaxWidth()
+            .then(if (isCarousel) Modifier.fillMaxHeight() else Modifier)
             .clip(cardShape)
             .combinedClickable(
                 onClick = onClick,
@@ -104,13 +106,20 @@ fun CompactLinkCard(
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
         colors = CardDefaults.cardColors(containerColor = containerColor)
     ) {
-        Column(modifier = Modifier.fillMaxWidth()) {
-            // Top portion: Image or Placeholder
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .aspectRatio(1.6f)
-            ) {
+        Column(
+            modifier = Modifier.then(if (isCarousel) Modifier.fillMaxSize() else Modifier.fillMaxWidth()),
+            verticalArrangement = if (isCarousel) Arrangement.SpaceBetween else Arrangement.Top
+        ) {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                // Top portion: Image or Placeholder
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .then(
+                            if (isCarousel) Modifier.height(86.dp)
+                            else Modifier.aspectRatio(1.6f)
+                        )
+                ) {
                 if (!link.imageUrl.isNullOrBlank()) {
                     val previewRequest = remember(link.imageUrl) {
                         ImageRequest.Builder(context)
@@ -207,12 +216,12 @@ fun CompactLinkCard(
                 // Removed single tag overlay from image in favor of full tag row below description
             }
 
-            // Bottom portion: Metadata and text
+            // Middle portion: Metadata and text
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(10.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp)
+                    .padding(if (isCarousel) PaddingValues(horizontal = 8.dp, vertical = 6.dp) else PaddingValues(10.dp)),
+                verticalArrangement = Arrangement.spacedBy(if (isCarousel) 2.dp else 4.dp)
             ) {
                 // Favicon & Domain Row
                 if (showFavicon || showUrl) {
@@ -233,7 +242,7 @@ fun CompactLinkCard(
                                     model = faviconRequest,
                                     contentDescription = null,
                                     modifier = Modifier
-                                        .size(12.dp)
+                                        .size(if (isCarousel) 10.dp else 12.dp)
                                         .clip(CircleShape),
                                     contentScale = ContentScale.Fit
                                 )
@@ -241,7 +250,7 @@ fun CompactLinkCard(
                                 Icon(
                                     imageVector = Icons.Default.Language,
                                     contentDescription = null,
-                                    modifier = Modifier.size(11.dp),
+                                    modifier = Modifier.size(if (isCarousel) 10.dp else 11.dp),
                                     tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.7f)
                                 )
                             }
@@ -251,7 +260,7 @@ fun CompactLinkCard(
                                 text = link.domain ?: "Unknown",
                                 style = MaterialTheme.typography.labelSmall.copy(
                                     fontWeight = FontWeight.Bold,
-                                    fontSize = 10.sp
+                                    fontSize = if (isCarousel) 9.sp else 10.sp
                                 ),
                                 color = MaterialTheme.colorScheme.primary,
                                 maxLines = 1,
@@ -266,17 +275,25 @@ fun CompactLinkCard(
                 val displayTitle = link.noteTitle?.takeIf { it.isNotBlank() } ?: link.title ?: "Untitled Link"
                 Text(
                     text = displayTitle,
-                    style = MaterialTheme.typography.labelLarge.copy(
-                        fontWeight = FontWeight.Bold,
-                        lineHeight = 16.sp
-                    ),
+                    style = if (isCarousel) {
+                        MaterialTheme.typography.labelMedium.copy(
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 12.sp,
+                            lineHeight = 15.sp
+                        )
+                    } else {
+                        MaterialTheme.typography.labelLarge.copy(
+                            fontWeight = FontWeight.Bold,
+                            lineHeight = 16.sp
+                        )
+                    },
                     color = MaterialTheme.colorScheme.onSurface,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
 
-                // Brief Snippet/Description
-                if (!link.description.isNullOrBlank()) {
+                // Brief Snippet/Description (hidden in carousel mode)
+                if (!isCarousel && !link.description.isNullOrBlank()) {
                     Text(
                         text = link.description,
                         style = MaterialTheme.typography.bodySmall.copy(
@@ -289,8 +306,8 @@ fun CompactLinkCard(
                     )
                 }
 
-                // Inline tags if any exist (horizontally scrollable row)
-                if (showTags && link.tags.isNotEmpty()) {
+                // Inline tags if any exist (hidden in carousel mode)
+                if (!isCarousel && showTags && link.tags.isNotEmpty()) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -314,86 +331,87 @@ fun CompactLinkCard(
                         }
                     }
                 }
+            }
+        }
 
-                // Favorite and Options Actions at the bottom
+        // Bottom portion: Actions and Date (pinned to bottom in carousel mode)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(if (isCarousel) PaddingValues(start = 8.dp, end = 6.dp, bottom = 4.dp) else PaddingValues(horizontal = 10.dp, vertical = 2.dp)),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            if (showDate) {
+                Text(
+                    text = formatTimeAgo(link.createdAt),
+                    style = MaterialTheme.typography.bodySmall.copy(
+                        fontSize = if (isCarousel) 9.sp else 10.sp,
+                        fontWeight = FontWeight.Normal
+                    ),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+                    maxLines = 1
+                )
+            } else {
+                Spacer(modifier = Modifier.weight(1f))
+            }
+
+            if (!isSelectionMode) {
                 Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 2.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(if (isCarousel) 2.dp else 4.dp)
                 ) {
-                    if (showDate) {
-                        Text(
-                            text = formatTimeAgo(link.createdAt),
-                            style = MaterialTheme.typography.bodySmall.copy(
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.Normal
-                            ),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
-                            maxLines = 1
+                    IconButton(
+                        onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onFavoriteClick()
+                        },
+                        modifier = Modifier.size(if (isCarousel) 26.dp else 28.dp)
+                    ) {
+                        Icon(
+                            imageVector = if (link.isFavorite) Icons.Filled.Favorite else Icons.Default.FavoriteBorder,
+                            contentDescription = "Toggle favourite",
+                            modifier = Modifier.size(if (isCarousel) 13.dp else 15.dp),
+                            tint = if (link.isFavorite) Color(0xFFFF4081) else MaterialTheme.colorScheme.onSurfaceVariant
                         )
-                    } else {
-                        Spacer(modifier = Modifier.weight(1f))
                     }
 
-                    if (!isSelectionMode) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    Box {
+                        IconButton(
+                            onClick = { showMenu = true },
+                            modifier = Modifier.size(if (isCarousel) 26.dp else 28.dp)
                         ) {
-                            IconButton(
-                                onClick = {
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    onFavoriteClick()
-                                },
-                                modifier = Modifier.size(28.dp)
-                            ) {
-                                Icon(
-                                    imageVector = if (link.isFavorite) Icons.Filled.Favorite else Icons.Default.FavoriteBorder,
-                                    contentDescription = "Toggle favourite",
-                                    modifier = Modifier.size(15.dp),
-                                    tint = if (link.isFavorite) Color(0xFFFF4081) else MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-
-                            Box {
-                                IconButton(
-                                    onClick = { showMenu = true },
-                                    modifier = Modifier.size(28.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.MoreVert,
-                                        contentDescription = "More options",
-                                        modifier = Modifier.size(15.dp),
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-
-                                LinkOptionsMenu(
-                                    expanded = showMenu,
-                                    onDismiss = { showMenu = false },
-                                    isFavorite = link.isFavorite,
-                                    onFavoriteClick = {
-                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                        onFavoriteClick()
-                                        showMenu = false
-                                    },
-                                    onCopyClick = { onCopyClick(); showMenu = false },
-                                    onShareClick = { onShareClick(); showMenu = false },
-                                    onRefreshClick = { onRefreshClick(); showMenu = false },
-                                    onDeleteClick = { onDeleteClick(); showMenu = false },
-                                    tags = link.tags,
-                                    onViewTagsClick = { showTagsDialog = true; showMenu = false },
-                                    onEditTagsClick = { onEditTagsClick(); showMenu = false }
-                                )
-                            }
+                            Icon(
+                                imageVector = Icons.Default.MoreVert,
+                                contentDescription = "More options",
+                                modifier = Modifier.size(if (isCarousel) 13.dp else 15.dp),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
                         }
+
+                        LinkOptionsMenu(
+                            expanded = showMenu,
+                            onDismiss = { showMenu = false },
+                            isFavorite = link.isFavorite,
+                            onFavoriteClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                onFavoriteClick()
+                                showMenu = false
+                            },
+                            onCopyClick = { onCopyClick(); showMenu = false },
+                            onShareClick = { onShareClick(); showMenu = false },
+                            onRefreshClick = { onRefreshClick(); showMenu = false },
+                            onDeleteClick = { onDeleteClick(); showMenu = false },
+                            tags = link.tags,
+                            onViewTagsClick = { showTagsDialog = true; showMenu = false },
+                            onEditTagsClick = { onEditTagsClick(); showMenu = false }
+                        )
                     }
                 }
             }
         }
     }
+}
 
     if (showTagsDialog) {
         TagsDialog(

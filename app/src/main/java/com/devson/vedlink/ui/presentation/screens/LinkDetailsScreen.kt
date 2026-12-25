@@ -113,7 +113,12 @@ fun LinkDetailsScreen(
     onReadabilityClick: () -> Unit = {},
     onQrCodeClick: () -> Unit = {},
     onUpdateNotes: (String) -> Unit = onNoteBodyChange,
-    onUrlCardClick: () -> Unit = {}
+    onUrlCardClick: () -> Unit = {},
+    onCreateStandaloneNote: () -> Unit = {},
+    onScheduleReminder: (Long) -> Unit = {},
+    onCheckLinkHealth: () -> Unit = {},
+    onToggleFavorite: () -> Unit = {},
+    onEditTitleAndDescription: (String, String?) -> Unit = { _, _ -> }
 ) {
     val context = LocalContext.current
     val clipboardManager = LocalClipboardManager.current
@@ -129,6 +134,7 @@ fun LinkDetailsScreen(
     // Dialog states
     var showDeleteConfirmDialog by remember { mutableStateOf(false) }
     var showEditUrlDialog by remember { mutableStateOf(false) }
+    var showEditTitleDescDialog by remember { mutableStateOf(false) }
     var showReminderDialog by remember { mutableStateOf(false) }
     var showAddTagDialog by remember { mutableStateOf(false) }
     var showFullTitleDialog by remember { mutableStateOf(false) }
@@ -247,6 +253,26 @@ fun LinkDetailsScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
+                    // 0. Favorite Button
+                    val isFavorite = link.isFavorite
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = if (isFavorite) MaterialTheme.colorScheme.tertiaryContainer else buttonContainerColor,
+                        modifier = Modifier.size(42.dp)
+                    ) {
+                        IconButton(
+                            onClick = onToggleFavorite,
+                            modifier = Modifier.fillMaxSize()
+                        ) {
+                            Icon(
+                                imageVector = if (isFavorite) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
+                                contentDescription = if (isFavorite) "Unfavorite" else "Favorite",
+                                tint = if (isFavorite) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                    }
+
                     // 1. Pin Button
                     val isPinned = link.isPinned
                     Surface(
@@ -745,13 +771,21 @@ fun LinkDetailsScreen(
                                     onRefreshMetadata()
                                 }
                             )
+                            DropdownMenuItem(
+                                text = { Text("Check Link Health") },
+                                leadingIcon = { Icon(Icons.Default.NetworkCheck, contentDescription = null) },
+                                onClick = {
+                                    showLinkQuickMenu = false
+                                    onCheckLinkHealth()
+                                }
+                            )
                         }
                     }
                 }
             }
 
-            // 4. Subtle Chips for Folder and Tags (if attached)
-            if (link.folderId != null || link.tags.isNotEmpty()) {
+            // 4. Subtle Chips for Folder, Tags, and Link Health (if available)
+            if (link.folderId != null || link.tags.isNotEmpty() || link.lastHealthCheckAt != null) {
                 Spacer(modifier = Modifier.height(10.dp))
                 Row(
                     modifier = Modifier
@@ -760,6 +794,27 @@ fun LinkDetailsScreen(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
+                    if (link.lastHealthCheckAt != null) {
+                        val (healthColor, healthText) = when (link.healthStatus) {
+                            "HEALTHY" -> Pair(Color(0xFF4CAF50), "Healthy (${link.healthStatusCode ?: 200})")
+                            "REDIRECTED" -> Pair(Color(0xFFFF9800), "Redirect (${link.healthStatusCode ?: 301})")
+                            "BROKEN" -> Pair(Color(0xFFF44336), "Broken (${link.healthStatusCode ?: 404})")
+                            else -> Pair(MaterialTheme.colorScheme.outline, "Unchecked")
+                        }
+                        AssistChip(
+                            onClick = onCheckLinkHealth,
+                            label = { Text(healthText) },
+                            leadingIcon = {
+                                Box(
+                                    modifier = Modifier
+                                        .size(8.dp)
+                                        .clip(CircleShape)
+                                        .background(healthColor)
+                                )
+                            },
+                            shape = RoundedCornerShape(12.dp)
+                        )
+                    }
                     val assignedFolder = folders.find { it.id == link.folderId }
                     if (assignedFolder != null) {
                         SuggestionChip(
@@ -1329,6 +1384,17 @@ fun LinkDetailsScreen(
                 )
 
                 ListItem(
+                    headlineContent = { Text("Create Standalone Note") },
+                    supportingContent = { Text("Save this note independently in Notes tab") },
+                    leadingContent = { Icon(Icons.Default.Description, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
+                    modifier = Modifier.clickable {
+                        showMoreSheet = false
+                        onCreateStandaloneNote()
+                        Toast.makeText(context, "Created standalone note", Toast.LENGTH_SHORT).show()
+                    }
+                )
+
+                ListItem(
                     headlineContent = { Text("Delete") },
                     leadingContent = { Icon(Icons.Default.Delete, contentDescription = null, tint = MaterialTheme.colorScheme.error) },
                     modifier = Modifier.clickable {
@@ -1379,11 +1445,33 @@ fun LinkDetailsScreen(
                     }
                 )
                 ListItem(
+                    headlineContent = { Text("Edit Title & Description") },
+                    leadingContent = { Icon(Icons.Default.EditNote, contentDescription = null) },
+                    modifier = Modifier.clickable {
+                        showMoreSheet = false
+                        showEditTitleDescDialog = true
+                    }
+                )
+                ListItem(
                     headlineContent = { Text("Refresh Link Metadata") },
                     leadingContent = { Icon(Icons.Default.Refresh, contentDescription = null) },
                     modifier = Modifier.clickable {
                         showMoreSheet = false
                         onRefreshMetadata()
+                    }
+                )
+                ListItem(
+                    headlineContent = { Text("Check Link Health") },
+                    supportingContent = {
+                        val statusText = if (link.lastHealthCheckAt != null) {
+                            "Status: ${link.healthStatus}"
+                        } else "Verify URL accessibility & redirects"
+                        Text(statusText)
+                    },
+                    leadingContent = { Icon(Icons.Default.NetworkCheck, contentDescription = null) },
+                    modifier = Modifier.clickable {
+                        showMoreSheet = false
+                        onCheckLinkHealth()
                     }
                 )
             }
@@ -1425,6 +1513,15 @@ fun LinkDetailsScreen(
                     Text("Select when you'd like to be reminded:")
                     OutlinedButton(
                         onClick = {
+                            val cal = Calendar.getInstance().apply {
+                                set(Calendar.HOUR_OF_DAY, 18)
+                                set(Calendar.MINUTE, 0)
+                                set(Calendar.SECOND, 0)
+                                if (timeInMillis <= System.currentTimeMillis()) {
+                                    add(Calendar.DAY_OF_YEAR, 1)
+                                }
+                            }
+                            onScheduleReminder(cal.timeInMillis)
                             Toast.makeText(context, "Reminder set for later today (6:00 PM)", Toast.LENGTH_SHORT).show()
                             showReminderDialog = false
                         },
@@ -1434,6 +1531,13 @@ fun LinkDetailsScreen(
                     }
                     OutlinedButton(
                         onClick = {
+                            val cal = Calendar.getInstance().apply {
+                                add(Calendar.DAY_OF_YEAR, 1)
+                                set(Calendar.HOUR_OF_DAY, 8)
+                                set(Calendar.MINUTE, 0)
+                                set(Calendar.SECOND, 0)
+                            }
+                            onScheduleReminder(cal.timeInMillis)
                             Toast.makeText(context, "Reminder set for tomorrow (8:00 AM)", Toast.LENGTH_SHORT).show()
                             showReminderDialog = false
                         },
@@ -1443,12 +1547,20 @@ fun LinkDetailsScreen(
                     }
                     OutlinedButton(
                         onClick = {
-                            Toast.makeText(context, "Reminder set for next Monday", Toast.LENGTH_SHORT).show()
+                            val cal = Calendar.getInstance().apply {
+                                add(Calendar.WEEK_OF_YEAR, 1)
+                                set(Calendar.DAY_OF_WEEK, Calendar.MONDAY)
+                                set(Calendar.HOUR_OF_DAY, 9)
+                                set(Calendar.MINUTE, 0)
+                                set(Calendar.SECOND, 0)
+                            }
+                            onScheduleReminder(cal.timeInMillis)
+                            Toast.makeText(context, "Reminder set for next Monday (9:00 AM)", Toast.LENGTH_SHORT).show()
                             showReminderDialog = false
                         },
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Text("Next week")
+                        Text("Next week (Monday 9:00 AM)")
                     }
                 }
             },
@@ -1502,6 +1614,53 @@ fun LinkDetailsScreen(
             },
             dismissButton = {
                 TextButton(onClick = { showEditUrlDialog = false }) {
+                    Text("Cancel")
+                }
+            }
+        )
+    }
+
+    // 7b. Edit Title & Description Dialog
+    if (showEditTitleDescDialog) {
+        var titleInput by remember(link.title) { mutableStateOf(link.title ?: "") }
+        var descInput by remember(link.description) { mutableStateOf(link.description ?: "") }
+
+        AlertDialog(
+            onDismissRequest = { showEditTitleDescDialog = false },
+            title = { Text("Edit Title & Description") },
+            text = {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    OutlinedTextField(
+                        value = titleInput,
+                        onValueChange = { titleInput = it },
+                        label = { Text("Title") },
+                        modifier = Modifier.fillMaxWidth(),
+                        maxLines = 3
+                    )
+                    OutlinedTextField(
+                        value = descInput,
+                        onValueChange = { descInput = it },
+                        label = { Text("Description (Optional)") },
+                        modifier = Modifier.fillMaxWidth(),
+                        maxLines = 6
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        onEditTitleAndDescription(titleInput.trim(), descInput.trim().ifBlank { null })
+                        showEditTitleDescDialog = false
+                    }
+                ) {
+                    Text("Save")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showEditTitleDescDialog = false }) {
                     Text("Cancel")
                 }
             }

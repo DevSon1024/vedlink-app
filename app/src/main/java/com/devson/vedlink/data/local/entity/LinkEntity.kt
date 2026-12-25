@@ -40,5 +40,10 @@ data class LinkEntity(
     val noteTitle: String? = null,
     val noteBodyMarkdown: String? = null,
     val accentColorHex: Int? = null,
-    val readingTimeMinutes: Int? = null
+    val readingTimeMinutes: Int? = null,
+    val lastHealthCheckAt: Long? = null,
+    val healthStatus: String = "UNCHECKED",
+    val healthStatusCode: Int? = null,
+    val cachedArticleContent: String? = null,
+    val cachedArticleAuthor: String? = null
 )

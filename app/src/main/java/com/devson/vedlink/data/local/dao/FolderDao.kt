@@ -13,6 +13,9 @@ interface FolderDao {
     @Query("SELECT * FROM folders WHERE id = :id")
     suspend fun getFolderById(id: Int): FolderEntity?
 
+    @Query("SELECT * FROM folders WHERE name LIKE '%' || :query || '%' ORDER BY name ASC")
+    fun searchFolders(query: String): Flow<List<FolderEntity>>
+
     @Query("SELECT * FROM folders WHERE parentId = :parentId ORDER BY name ASC")
     fun getSubfolders(parentId: Int): Flow<List<FolderEntity>>
 
@@ -27,4 +30,10 @@ interface FolderDao {
 
     @Delete
     suspend fun deleteFolder(folder: FolderEntity)
+
+    @Query("SELECT * FROM folders ORDER BY id ASC")
+    suspend fun getAllFoldersSync(): List<FolderEntity>
+
+    @Query("SELECT * FROM folders WHERE name = :name AND ((parentId IS NULL AND :parentId IS NULL) OR parentId = :parentId) LIMIT 1")
+    suspend fun getFolderByName(name: String, parentId: Int?): FolderEntity?
 }

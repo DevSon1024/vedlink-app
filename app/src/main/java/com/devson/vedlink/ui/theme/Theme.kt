@@ -30,7 +30,7 @@ val NosvedShapes = Shapes(
 fun VedLinkTheme(
     forceDark: Boolean? = null,
     dynamicColor: Boolean = false,
-    palette: AppThemePalette = AppThemePalette.CINEMATIC,
+    palette: AppThemePalette = AppThemePalette.BLUE,
     isNavBarTransparent: Boolean = true,
     content: @Composable () -> Unit
 ) {

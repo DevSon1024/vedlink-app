@@ -1,96 +1,68 @@
 package com.devson.vedlink.ui.presentation.screens
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import android.app.Activity
+import androidx.compose.animation.*
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.foundation.lazy.grid.itemsIndexed
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
 import androidx.compose.foundation.lazy.staggeredgrid.items
 import androidx.compose.foundation.lazy.staggeredgrid.itemsIndexed
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.dp
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
-import com.devson.vedlink.ui.presentation.components.CompactLinkCard
-import com.devson.vedlink.ui.presentation.components.CompactShimmerLinkCard
-import com.devson.vedlink.ui.presentation.components.EnhancedAddLinkBottomSheet
-import com.devson.vedlink.ui.presentation.components.LinkCard
-import com.devson.vedlink.ui.presentation.components.LinkViewSettingsBottomSheet
-import com.devson.vedlink.ui.presentation.components.MicroLinkCard
-import com.devson.vedlink.ui.presentation.components.MicroShimmerLinkCard
-import com.devson.vedlink.ui.presentation.components.ShimmerLinkCard
-import kotlinx.coroutines.flow.collectLatest
-import kotlinx.coroutines.launch
-import com.devson.vedlink.ui.presentation.helper.*
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.devson.vedlink.domain.model.Link
+import com.devson.vedlink.ui.presentation.components.*
+import com.devson.vedlink.ui.presentation.helper.getFavoriteStatus
 import com.devson.vedlink.ui.viewmodel.SavedLinksUiEvent
 import com.devson.vedlink.ui.viewmodel.SavedLinksViewModel
-import com.devson.vedlink.ui.viewmodel.SettingsViewModel
-import android.app.Activity
-import androidx.compose.foundation.isSystemInDarkTheme
-import androidx.compose.ui.graphics.toArgb
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.platform.LocalView
-import androidx.core.view.WindowCompat
+import kotlinx.coroutines.flow.collectLatest
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 fun SavedLinksScreen(
     isActive: Boolean = false,
-    onUpdateTopBarConfig: (com.devson.vedlink.ui.presentation.components.TopBarConfig) -> Unit = {},
+    onUpdateTopBarConfig: (TopBarConfig) -> Unit = {},
+    onUpdateSelectionBottomBar: (SelectionBottomBarConfig) -> Unit = {},
     onNavigateToDetails: (linkId: Int, linkIds: List<Int>) -> Unit,
     viewModel: SavedLinksViewModel = hiltViewModel()
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val allTags by viewModel.allTags.collectAsStateWithLifecycle()
+    val folders by viewModel.folders.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
     var showDeleteDialog by rememberSaveable { mutableStateOf(false) }
     var showViewSettings by rememberSaveable { mutableStateOf(false) }
+    var showBulkTagDialog by rememberSaveable { mutableStateOf(false) }
+    var showBulkMoveFolderDialog by rememberSaveable { mutableStateOf(false) }
 
     // Selection mode state
     var isSelectionMode by rememberSaveable { mutableStateOf(false) }
     var selectedLinksList by rememberSaveable { mutableStateOf<List<Int>>(emptyList()) }
-    var selectedLinks by remember(selectedLinksList) { mutableStateOf(selectedLinksList.toSet()) }
+    val selectedLinks by remember(selectedLinksList) { derivedStateOf { selectedLinksList.toSet() } }
 
-
-
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
     val haptic = LocalHapticFeedback.current
 
     LaunchedEffect(Unit) {
         viewModel.uiEvent.collectLatest { event ->
             when (event) {
-                is SavedLinksUiEvent.ShowError -> {
-                    snackbarHostState.showSnackbar(
-                        message = event.message,
-                        duration = SnackbarDuration.Short
-                    )
-                }
-                is SavedLinksUiEvent.ShowSuccess -> {
-                    snackbarHostState.showSnackbar(
-                        message = event.message,
-                        duration = SnackbarDuration.Short
-                    )
-                }
+                is SavedLinksUiEvent.ShowError -> snackbarHostState.showSnackbar(event.message)
+                is SavedLinksUiEvent.ShowSuccess -> snackbarHostState.showSnackbar(event.message)
             }
         }
     }
@@ -110,9 +82,9 @@ fun SavedLinksScreen(
 
     fun handleSelectionClick(linkId: Int) {
         selectedLinksList = if (selectedLinksList.contains(linkId)) {
-            val newSelection = selectedLinksList - linkId
-            if (newSelection.isEmpty()) isSelectionMode = false
-            newSelection
+            val next = selectedLinksList - linkId
+            if (next.isEmpty()) isSelectionMode = false
+            next
         } else {
             selectedLinksList + linkId
         }
@@ -126,75 +98,111 @@ fun SavedLinksScreen(
         }
     }
 
-    val selectedLinksData = uiState.links.filter { it.id in selectedLinks }
-    val favoriteStatus = getFavoriteStatus(selectedLinksData)
-
     LaunchedEffect(isActive) {
         if (!isActive && isSelectionMode) {
             exitSelectionMode()
         }
     }
 
-    LaunchedEffect(isActive, isSelectionMode, selectedLinksList, uiState.links.size) {
-        if (!isActive) return@LaunchedEffect
+    DisposableEffect(Unit) {
+        onDispose {
+            onUpdateSelectionBottomBar(SelectionBottomBarConfig())
+        }
+    }
+
+    LaunchedEffect(isActive, isSelectionMode, selectedLinksList, uiState.links.size, uiState.layoutMode, uiState.sortOrder) {
+        if (!isActive) {
+            onUpdateSelectionBottomBar(SelectionBottomBarConfig())
+            return@LaunchedEffect
+        }
         if (isSelectionMode) {
+            onUpdateSelectionBottomBar(
+                SelectionBottomBarConfig(
+                    isSelectionMode = true,
+                    actions = listOf(
+                        SelectionActionItem(
+                            icon = Icons.Outlined.Star,
+                            label = "Favorite",
+                            onClick = { viewModel.toggleFavoriteMultiple(selectedLinksList) }
+                        ),
+                        SelectionActionItem(
+                            icon = Icons.Outlined.Label,
+                            label = "Tag",
+                            onClick = { showBulkTagDialog = true }
+                        ),
+                        SelectionActionItem(
+                            icon = Icons.Outlined.Folder,
+                            label = "Folder",
+                            onClick = { showBulkMoveFolderDialog = true }
+                        ),
+                        SelectionActionItem(
+                            icon = Icons.Outlined.PushPin,
+                            label = "Pin",
+                            onClick = { viewModel.togglePinMultiple(selectedLinksList) }
+                        ),
+                        SelectionActionItem(
+                            icon = Icons.Outlined.Archive,
+                            label = "Archive",
+                            onClick = { viewModel.toggleArchiveMultiple(selectedLinksList) }
+                        ),
+                        SelectionActionItem(
+                            icon = Icons.Default.Delete,
+                            label = "Delete",
+                            isDestructive = true,
+                            onClick = { showDeleteDialog = true }
+                        )
+                    )
+                )
+            )
             onUpdateTopBarConfig(
-                com.devson.vedlink.ui.presentation.components.TopBarConfig(
+                TopBarConfig(
                     title = "${selectedLinksList.size} Selected",
                     navigationIcon = {
                         IconButton(onClick = { exitSelectionMode() }) {
-                            Icon(Icons.Default.Close, contentDescription = "Clear selection")
+                            Icon(Icons.Default.Close, contentDescription = "Close selection")
                         }
                     },
                     actions = {
-                        val allSelected = selectedLinksList.size == uiState.links.size
                         IconButton(onClick = { handleSelectAll() }) {
                             Icon(
-                                imageVector = Icons.Default.SelectAll,
-                                contentDescription = "Select all",
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                        IconButton(onClick = {
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            viewModel.toggleFavoriteMultiple(selectedLinksList.toList())
-                            exitSelectionMode()
-                        }) {
-                            Icon(
-                                imageVector = Icons.Default.Favorite,
-                                contentDescription = "Favorite",
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                        IconButton(onClick = {
-                            shareMultipleLinks(context, selectedLinksData)
-                            exitSelectionMode()
-                        }) {
-                            Icon(
-                                imageVector = Icons.Default.Share,
-                                contentDescription = "Share",
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                        IconButton(onClick = { showDeleteDialog = true }) {
-                            Icon(
-                                imageVector = Icons.Default.Delete,
-                                contentDescription = "Delete",
-                                tint = MaterialTheme.colorScheme.error
+                                imageVector = if (selectedLinksList.size == uiState.links.size) Icons.Default.Deselect else Icons.Default.SelectAll,
+                                contentDescription = "Select all"
                             )
                         }
                     }
                 )
             )
         } else {
+            onUpdateSelectionBottomBar(SelectionBottomBarConfig())
             onUpdateTopBarConfig(
-                com.devson.vedlink.ui.presentation.components.TopBarConfig(
+                TopBarConfig(
                     title = "Saved Links",
                     actions = {
-                        IconButton(onClick = { viewModel.refreshMetadata() }) {
+                        IconButton(onClick = {
+                            val nextSort = if (uiState.sortOrder == "DESC") "ASC" else "DESC"
+                            viewModel.setSortOrder(nextSort)
+                        }) {
                             Icon(
-                                imageVector = Icons.Default.Refresh,
-                                contentDescription = "Refresh metadata",
+                                imageVector = if (uiState.sortOrder == "DESC") Icons.Default.ArrowDownward else Icons.Default.ArrowUpward,
+                                contentDescription = "Sort order",
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        IconButton(onClick = {
+                            val nextMode = when (uiState.layoutMode) {
+                                "grid" -> "list"
+                                "list" -> "compact"
+                                else -> "grid"
+                            }
+                            viewModel.setLayoutMode(nextMode)
+                        }) {
+                            Icon(
+                                imageVector = when (uiState.layoutMode) {
+                                    "grid" -> Icons.Default.GridView
+                                    "compact" -> Icons.Default.ViewHeadline
+                                    else -> Icons.Default.ViewAgenda
+                                },
+                                contentDescription = "Toggle view",
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
@@ -202,7 +210,7 @@ fun SavedLinksScreen(
                             Icon(
                                 imageVector = Icons.Default.Search,
                                 contentDescription = "Search",
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                tint = if (uiState.isSearchActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
                         IconButton(onClick = { showViewSettings = true }) {
@@ -219,424 +227,317 @@ fun SavedLinksScreen(
     }
 
     Box(modifier = Modifier.fillMaxSize()) {
-        Scaffold(
-            topBar = {
-                Column {
-                    AnimatedVisibility(visible = uiState.isSearchActive && !isSelectionMode) {
-                        SearchBar(
-                            query = uiState.searchQuery,
-                            onQueryChange = { viewModel.onSearchQueryChange(it) },
-                            onClose = { viewModel.toggleSearchActive() }
-                        )
-                    }
-                }
-            },
-            containerColor = MaterialTheme.colorScheme.background,
-            snackbarHost = { SnackbarHost(snackbarHostState) }
-        ) { paddingValues ->
-            Box(modifier = Modifier.fillMaxSize()) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(top = paddingValues.calculateTopPadding())
-                ) {
-                    if (!uiState.isSearchActive && uiState.links.isNotEmpty() && !isSelectionMode) {
-                        ItemCountSection(
-                            itemCount = uiState.links.size,
-                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
-                        )
-                    }
-
-                    when {
-                        !uiState.isPrefsLoaded -> {
-                            // Empty box while reading DataStore to avoid flashing the wrong list type
-                            Box(modifier = Modifier.fillMaxSize())
-                        }
-                        uiState.isLoading -> {
-                            val shimmerColumns = when {
-                                uiState.gridCellsCount == 1 -> StaggeredGridCells.Adaptive(minSize = 260.dp)
-                                else -> StaggeredGridCells.Fixed(uiState.gridCellsCount)
-                            }
-                            LazyVerticalStaggeredGrid(
-                                columns = shimmerColumns,
-                                contentPadding = PaddingValues(
-                                    start = 16.dp, end = 16.dp,
-                                    top = 8.dp, bottom = 80.dp
-                                ),
-                                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                verticalItemSpacing = 12.dp,
-                                modifier = Modifier.fillMaxSize()
-                            ) {
-                                val shimmerCount = when (uiState.gridCellsCount) {
-                                    1 -> 6
-                                    2 -> 10
-                                    else -> 24
-                                }
-                                items(shimmerCount) {
-                                    when {
-                                        uiState.gridCellsCount == 1 -> ShimmerLinkCard()
-                                        uiState.gridCellsCount == 2 -> CompactShimmerLinkCard()
-                                        else -> MicroShimmerLinkCard()
-                                    }
-                                }
-                            }
-                        }
-                        uiState.links.isEmpty() -> {
-                            EmptyState(modifier = Modifier.fillMaxSize())
-                        }
-                        else -> {
-                            //  ADAPTIVE BENTO MASONRY GRID 
-                            val staggeredColumns = when {
-                                uiState.gridCellsCount == 1 -> StaggeredGridCells.Adaptive(minSize = 260.dp)
-                                else -> StaggeredGridCells.Fixed(uiState.gridCellsCount)
-                            }
-
-                            LazyVerticalStaggeredGrid(
-                                columns = staggeredColumns,
-                                contentPadding = PaddingValues(
-                                    start = 16.dp, end = 16.dp,
-                                    top = 8.dp, bottom = 80.dp
-                                ),
-                                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                verticalItemSpacing = 12.dp,
-                                modifier = Modifier.fillMaxSize()
-                            ) {
-                                itemsIndexed(
-                                    items = uiState.links,
-                                    key = { index, link -> "${link.id}_$index" },
-                                    contentType = { _, _ -> "saved_link_card" }
-                                ) { index, link ->
-                                    when {
-                                        // count == 1 → full LinkCard (list style)
-                                        uiState.gridCellsCount == 1 -> {
-                                            LinkCard(
-                                                modifier = Modifier.animateItem(),
-                                                link = link,
-                                                onClick = {
-                                                    if (isSelectionMode) handleSelectionClick(link.id)
-                                                    else onNavigateToDetails(link.id, uiState.links.map { it.id })
-                                                },
-                                                onLongPress = { handleLongPress(link.id) },
-                                                isSelected = selectedLinks.contains(link.id),
-                                                isSelectionMode = isSelectionMode,
-                                                onFavoriteClick = {
-                                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                                    viewModel.toggleFavorite(link.id, link.isFavorite)
-                                                },
-                                                onMoreClick = {},
-                                                onCopyClick = {
-                                                    copyToClipboard(context, link.url)
-                                                    scope.launch {
-                                                        snackbarHostState.showSnackbar("Link copied to clipboard", duration = SnackbarDuration.Short)
-                                                    }
-                                                },
-                                                onShareClick = { shareLink(context, link.url, link.title) },
-                                                onRefreshClick = { viewModel.refreshLink(link.id) },
-                                                onDeleteClick = { viewModel.deleteLink(link) },
-                                                onEditTagsClick = { viewModel.editTags(link) },
-                                                showFavicon = uiState.viewSettings.showFavicon,
-                                                showUrl = uiState.viewSettings.showUrl,
-                                                showTags = uiState.viewSettings.showTags,
-                                                showDate = uiState.viewSettings.showDateSaved
-                                            )
-                                        }
-                                        // count == 2 → CompactLinkCard (card+image grid)
-                                        uiState.gridCellsCount == 2 -> {
-                                            CompactLinkCard(
-                                                modifier = Modifier.animateItem(),
-                                                link = link,
-                                                onClick = {
-                                                    if (isSelectionMode) handleSelectionClick(link.id)
-                                                    else onNavigateToDetails(link.id, uiState.links.map { it.id })
-                                                },
-                                                onLongPress = { handleLongPress(link.id) },
-                                                isSelected = selectedLinks.contains(link.id),
-                                                isSelectionMode = isSelectionMode,
-                                                onFavoriteClick = {
-                                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                                    viewModel.toggleFavorite(link.id, link.isFavorite)
-                                                },
-                                                onCopyClick = {
-                                                    copyToClipboard(context, link.url)
-                                                    scope.launch {
-                                                        snackbarHostState.showSnackbar("Link copied to clipboard", duration = SnackbarDuration.Short)
-                                                    }
-                                                },
-                                                onShareClick = { shareLink(context, link.url, link.title) },
-                                                onRefreshClick = { viewModel.refreshLink(link.id) },
-                                                onDeleteClick = { viewModel.deleteLink(link) },
-                                                onEditTagsClick = { viewModel.editTags(link) },
-                                                showFavicon = uiState.viewSettings.showFavicon,
-                                                showUrl = uiState.viewSettings.showUrl,
-                                                showTags = uiState.viewSettings.showTags,
-                                                showDate = uiState.viewSettings.showDateSaved
-                                            )
-                                        }
-                                        // count >= 3 → MicroLinkCard (dense photo grid)
-                                        else -> {
-                                            MicroLinkCard(
-                                                modifier = Modifier.animateItem(),
-                                                link = link,
-                                                onClick = {
-                                                    if (isSelectionMode) handleSelectionClick(link.id)
-                                                    else onNavigateToDetails(link.id, uiState.links.map { it.id })
-                                                },
-                                                onLongPress = { handleLongPress(link.id) },
-                                                isSelected = selectedLinks.contains(link.id),
-                                                isSelectionMode = isSelectionMode
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-
-            }
-        }
-    }
-
-    //  Bottom Sheets 
-    if (showViewSettings) {
-        LinkViewSettingsBottomSheet(
-            layoutMode = uiState.layoutMode,
-            onLayoutModeChange = { viewModel.setLayoutMode(it) },
-            gridColumns = uiState.gridColumns,
-            onGridColumnsChange = { viewModel.setGridColumns(it) },
-            viewSettings = uiState.viewSettings,
-            onViewSettingsChange = { viewModel.setViewSettings(it) },
-            sortOrder = uiState.sortOrder,
-            onSortOrderChange = { viewModel.setSortOrder(it) },
-            onDismiss = { showViewSettings = false }
-        )
-    }
-
-    if (showDeleteDialog && selectedLinks.isNotEmpty()) {
-        MultiDeleteConfirmationDialog(
-            count = selectedLinks.size,
-            onDismiss = { showDeleteDialog = false },
-            onConfirm = {
-                viewModel.deleteLinks(selectedLinks.toList())
-                showDeleteDialog = false
-                exitSelectionMode()
-            }
-        )
-    }
-
-    // Tag Editing dialog with Smart Recommendations
-    val editingTagsLink = uiState.editingTagsLink
-    if (editingTagsLink != null) {
-        val allTags by viewModel.allTags.collectAsStateWithLifecycle()
-        var newTagName by remember { mutableStateOf("") }
-
-        AlertDialog(
-            onDismissRequest = {
-                viewModel.editTags(null)
-            },
-            title = {
-                Text(
-                    text = "Edit Tags",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold
-                )
-            },
-            text = {
-                Column(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    Text(
-                        text = "Link: ${editingTagsLink.title ?: "Untitled"}",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-
-                    // Current tags
-                    if (editingTagsLink.tags.isNotEmpty()) {
-                        Text(
-                            text = "Current Tags (tap to remove):",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.primary
-                        )
-                        @OptIn(ExperimentalLayoutApi::class)
-                        FlowRow(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            editingTagsLink.tags.forEach { tag ->
-                                InputChip(
-                                    selected = true,
-                                    onClick = {
-                                        viewModel.removeTagFromLink(editingTagsLink.id, tag)
-                                    },
-                                    label = { Text(tag) },
-                                    trailingIcon = {
-                                        Icon(
-                                            imageVector = Icons.Default.Close,
-                                            contentDescription = "Remove tag",
-                                            modifier = Modifier.size(12.dp)
-                                        )
-                                    }
-                                )
-                            }
-                        }
-                    }
-
-                    // Add new tag input field
-                    OutlinedTextField(
-                        value = newTagName,
-                        onValueChange = { newTagName = it },
-                        label = { Text("Add Tag") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-
-                    // Smart recommendations
-                    val filteredTags = remember(newTagName, allTags) {
-                        if (newTagName.isBlank()) {
-                            emptyList()
-                        } else {
-                            allTags.filter { it.contains(newTagName, ignoreCase = true) }
-                        }
-                    }
-
-                    if (filteredTags.isNotEmpty()) {
-                        Text(
-                            text = "Recommendations",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.primary
-                        )
-                        @OptIn(ExperimentalLayoutApi::class)
-                        FlowRow(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            filteredTags.take(5).forEach { tag ->
-                                SuggestionChip(
-                                    onClick = {
-                                        viewModel.addTagToLink(editingTagsLink.id, tag)
-                                        newTagName = ""
-                                    },
-                                    label = { Text(tag) }
-                                )
-                            }
-                        }
-                    }
-                }
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        if (newTagName.isNotBlank()) {
-                            viewModel.addTagToLink(editingTagsLink.id, newTagName.trim())
-                            newTagName = ""
-                        }
-                    }
-                ) {
-                    Text("Add")
-                }
-            },
-            dismissButton = {
-                TextButton(
-                    onClick = {
-                        viewModel.editTags(null)
-                    }
-                ) {
-                    Text("Close")
-                }
-            }
-        )
-    }
-}
-
-//  Supporting composables (kept from original) 
-
-@Composable
-fun ItemCountSection(
-    itemCount: Int,
-    modifier: Modifier = Modifier
-) {
-    Row(
-        modifier = modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.Start,
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Text(
-            text = "$itemCount items in total",
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-    }
-}
-
-@Composable
-fun SearchBar(
-    query: String,
-    onQueryChange: (String) -> Unit,
-    onClose: () -> Unit
-) {
-    OutlinedTextField(
-        value = query,
-        onValueChange = onQueryChange,
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 8.dp),
-        placeholder = { Text("Search links...") },
-        leadingIcon = { Icon(imageVector = Icons.Default.Search, contentDescription = "Search") },
-        trailingIcon = {
-            IconButton(onClick = onClose) {
-                Icon(imageVector = Icons.Default.Close, contentDescription = "Close search")
-            }
-        },
-        singleLine = true,
-        shape = MaterialTheme.shapes.extraSmall,
-        colors = OutlinedTextFieldDefaults.colors(
-            focusedBorderColor = MaterialTheme.colorScheme.primary,
-            unfocusedBorderColor = MaterialTheme.colorScheme.outline
-        )
-    )
-}
-
-@Composable
-fun EmptyState(modifier: Modifier = Modifier) {
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .padding(32.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center
-    ) {
-        Surface(
-            modifier = Modifier.size(120.dp),
-            shape = CircleShape,
-            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.3f)
+        Column(
+            modifier = Modifier.fillMaxSize()
         ) {
-            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Icon(
-                    imageVector = Icons.Default.Language,
-                    contentDescription = null,
-                    modifier = Modifier.size(56.dp),
-                    tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.6f)
-                )
+            // Search field when active
+            AnimatedVisibility(visible = uiState.isSearchActive && !isSelectionMode) {
+                Box(modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+                    VedLinkSearchField(
+                        query = uiState.searchQuery,
+                        onQueryChange = { viewModel.onSearchQueryChange(it) },
+                        placeholderText = "Search saved links...",
+                        onSearch = { viewModel.onSearchQueryChange(it) }
+                    )
+                }
+            }
+
+            // Filter Chips Bar (Favorites, Pinned, Unread, Archive, Domains, Tags)
+            if (!isSelectionMode) {
+                LazyRow(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 6.dp),
+                    contentPadding = PaddingValues(horizontal = 16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    val hasActiveFilter = uiState.filterFavorite || uiState.filterPinned ||
+                            uiState.filterArchived || uiState.filterUnread ||
+                            uiState.selectedDomain != null || uiState.selectedTag != null
+
+                    if (hasActiveFilter) {
+                        item {
+                            VedLinkFilterChip(
+                                selected = true,
+                                onClick = { viewModel.clearAllFilters() },
+                                label = "Clear",
+                                icon = Icons.Default.Close
+                            )
+                        }
+                    }
+
+                    item {
+                        VedLinkFilterChip(
+                            selected = uiState.filterFavorite,
+                            onClick = { viewModel.toggleFilterFavorite() },
+                            label = "Favorites",
+                            icon = Icons.Outlined.Star
+                        )
+                    }
+
+                    item {
+                        VedLinkFilterChip(
+                            selected = uiState.filterPinned,
+                            onClick = { viewModel.toggleFilterPinned() },
+                            label = "Pinned",
+                            icon = Icons.Outlined.PushPin
+                        )
+                    }
+
+                    item {
+                        VedLinkFilterChip(
+                            selected = uiState.filterUnread,
+                            onClick = { viewModel.toggleFilterUnread() },
+                            label = "Unread",
+                            icon = Icons.Outlined.MarkEmailUnread
+                        )
+                    }
+
+                    item {
+                        VedLinkFilterChip(
+                            selected = uiState.filterArchived,
+                            onClick = { viewModel.toggleFilterArchived() },
+                            label = "Archive",
+                            icon = Icons.Outlined.Archive
+                        )
+                    }
+
+                    items(uiState.availableDomains.take(8)) { domain ->
+                        VedLinkFilterChip(
+                            selected = uiState.selectedDomain == domain,
+                            onClick = { viewModel.selectDomain(domain) },
+                            label = domain
+                        )
+                    }
+
+                    items(allTags.take(8)) { tag ->
+                        VedLinkFilterChip(
+                            selected = uiState.selectedTag == tag,
+                            onClick = { viewModel.selectTag(tag) },
+                            label = "#$tag"
+                        )
+                    }
+                }
+            }
+
+            // Main Content Area
+            when {
+                !uiState.isPrefsLoaded -> {
+                    Box(modifier = Modifier.fillMaxSize())
+                }
+                uiState.isLoading -> {
+                    val shimmerCols = when (uiState.layoutMode) {
+                        "grid" -> StaggeredGridCells.Fixed(uiState.gridColumns)
+                        else -> StaggeredGridCells.Fixed(1)
+                    }
+                    LazyVerticalStaggeredGrid(
+                        columns = shimmerCols,
+                        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 96.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalItemSpacing = 12.dp,
+                        modifier = Modifier.fillMaxSize()
+                    ) {
+                        items(8) {
+                            when (uiState.layoutMode) {
+                                "grid" -> CompactShimmerLinkCard()
+                                "compact" -> MicroShimmerLinkCard()
+                                else -> ShimmerLinkCard()
+                            }
+                        }
+                    }
+                }
+                uiState.links.isEmpty() -> {
+                    VedLinkEmptyState(
+                        title = "No links found",
+                        description = if (uiState.isSearchActive) "No links match \"${uiState.searchQuery}\"" else "Save links from your browser or apps to organize them here.",
+                        icon = Icons.Outlined.SearchOff,
+                        actionLabel = if (uiState.isSearchActive) "Clear Search" else null,
+                        onActionClick = { viewModel.toggleSearchActive() },
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
+                else -> {
+                    val gridCols = when (uiState.layoutMode) {
+                        "grid" -> StaggeredGridCells.Fixed(uiState.gridColumns)
+                        else -> StaggeredGridCells.Fixed(1)
+                    }
+
+                    LazyVerticalStaggeredGrid(
+                        columns = gridCols,
+                        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 96.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalItemSpacing = 10.dp,
+                        modifier = Modifier.fillMaxSize()
+                    ) {
+                        val allLinkIds = uiState.links.map { it.id }
+
+                        items(
+                            items = uiState.links,
+                            key = { "link-${it.id}" }
+                        ) { link ->
+                            val isSelected = link.id in selectedLinks
+
+                            when (uiState.layoutMode) {
+                                "compact" -> {
+                                    MicroLinkCard(
+                                        link = link,
+                                        onClick = {
+                                            if (isSelectionMode) handleSelectionClick(link.id)
+                                            else onNavigateToDetails(link.id, allLinkIds)
+                                        },
+                                        onLongPress = { handleLongPress(link.id) },
+                                        isSelected = isSelected,
+                                        isSelectionMode = isSelectionMode
+                                    )
+                                }
+                                "list" -> {
+                                    LinkCard(
+                                        link = link,
+                                        onClick = {
+                                            if (isSelectionMode) handleSelectionClick(link.id)
+                                            else onNavigateToDetails(link.id, allLinkIds)
+                                        },
+                                        onLongPress = { handleLongPress(link.id) },
+                                        onFavoriteClick = { viewModel.toggleFavorite(link.id, link.isFavorite) },
+                                        showFavicon = uiState.viewSettings.showFavicon,
+                                        showUrl = uiState.viewSettings.showUrl,
+                                        showTags = uiState.viewSettings.showTags,
+                                        showDate = uiState.viewSettings.showDateSaved,
+                                        isSelected = isSelected,
+                                        isSelectionMode = isSelectionMode
+                                    )
+                                }
+                                else -> {
+                                    CompactLinkCard(
+                                        link = link,
+                                        onClick = {
+                                            if (isSelectionMode) handleSelectionClick(link.id)
+                                            else onNavigateToDetails(link.id, allLinkIds)
+                                        },
+                                        onLongPress = { handleLongPress(link.id) },
+                                        onFavoriteClick = { viewModel.toggleFavorite(link.id, link.isFavorite) },
+                                        showFavicon = uiState.viewSettings.showFavicon,
+                                        showUrl = uiState.viewSettings.showUrl,
+                                        showTags = uiState.viewSettings.showTags,
+                                        showDate = uiState.viewSettings.showDateSaved,
+                                        isSelected = isSelected,
+                                        isSelectionMode = isSelectionMode
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
             }
         }
-        Spacer(modifier = Modifier.height(24.dp))
-        Text(
-            text = "No Links Yet",
-            style = MaterialTheme.typography.headlineSmall,
-            color = MaterialTheme.colorScheme.onSurface
+
+        SnackbarHost(
+            hostState = snackbarHostState,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(bottom = 80.dp)
         )
-        Spacer(modifier = Modifier.height(8.dp))
-        Text(
-            text = "Start saving your favorite links\nby tapping the + button below",
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            textAlign = TextAlign.Center
-        )
+
+        // Delete confirmation dialog
+        if (showDeleteDialog) {
+            VedLinkConfirmDialog(
+                title = "Delete Links",
+                message = "Are you sure you want to delete ${selectedLinksList.size} selected link(s)? This cannot be undone.",
+                confirmButtonText = "Delete",
+                isDestructive = true,
+                onConfirm = {
+                    showDeleteDialog = false
+                    viewModel.deleteLinks(selectedLinksList)
+                    exitSelectionMode()
+                },
+                onDismiss = { showDeleteDialog = false }
+            )
+        }
+
+        // View Settings Bottom Sheet
+        if (showViewSettings) {
+            LinkViewSettingsBottomSheet(
+                layoutMode = uiState.layoutMode,
+                onLayoutModeChange = { viewModel.setLayoutMode(it) },
+                gridColumns = uiState.gridColumns,
+                onGridColumnsChange = { viewModel.setGridColumns(it) },
+                viewSettings = uiState.viewSettings,
+                onViewSettingsChange = { viewModel.setViewSettings(it) },
+                sortOrder = uiState.sortOrder,
+                onSortOrderChange = { viewModel.setSortOrder(it) },
+                onDismiss = { showViewSettings = false }
+            )
+        }
+
+        // Bulk Tag Dialog
+        if (showBulkTagDialog) {
+            AlertDialog(
+                onDismissRequest = { showBulkTagDialog = false },
+                title = { Text("Assign Tag to Selected", fontWeight = FontWeight.Bold) },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("Select a tag to assign to ${selectedLinksList.size} links:")
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            items(allTags) { tag ->
+                                FilterChip(
+                                    selected = false,
+                                    onClick = {
+                                        viewModel.bulkAssignTag(selectedLinksList, tag)
+                                        showBulkTagDialog = false
+                                        exitSelectionMode()
+                                    },
+                                    label = { Text("#$tag") }
+                                )
+                            }
+                        }
+                    }
+                },
+                confirmButton = {
+                    TextButton(onClick = { showBulkTagDialog = false }) {
+                        Text("Cancel")
+                    }
+                }
+            )
+        }
+
+        // Bulk Move Folder Dialog
+        if (showBulkMoveFolderDialog) {
+            AlertDialog(
+                onDismissRequest = { showBulkMoveFolderDialog = false },
+                title = { Text("Move to Folder", fontWeight = FontWeight.Bold) },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        TextButton(
+                            onClick = {
+                                viewModel.bulkMoveToFolder(selectedLinksList, null)
+                                showBulkMoveFolderDialog = false
+                                exitSelectionMode()
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text("Remove from folder (Root)")
+                        }
+
+                        folders.forEach { folder ->
+                            OutlinedButton(
+                                onClick = {
+                                    viewModel.bulkMoveToFolder(selectedLinksList, folder.id)
+                                    showBulkMoveFolderDialog = false
+                                    exitSelectionMode()
+                                },
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(folder.name)
+                            }
+                        }
+                    }
+                },
+                confirmButton = {
+                    TextButton(onClick = { showBulkMoveFolderDialog = false }) {
+                        Text("Cancel")
+                    }
+                }
+            )
+        }
     }
 }

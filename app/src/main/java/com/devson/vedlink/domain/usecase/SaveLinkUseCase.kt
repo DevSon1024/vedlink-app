@@ -31,7 +31,9 @@ class SaveLinkUseCase @Inject constructor(
         noteBodyMarkdown: String? = null,
         isPinned: Boolean = false,
         accentColorHex: Int? = null,
-        readingTimeMinutes: Int? = null
+        readingTimeMinutes: Int? = null,
+        allowDuplicate: Boolean = false,
+        updateExistingIfDuplicate: Boolean = false
     ): Result<SaveResult> {
         return try {
             val rawInput = url.trim()
@@ -62,18 +64,55 @@ class SaveLinkUseCase @Inject constructor(
 
             // Normalize URL to get canonical representation
             val canonicalUrl = urlNormalizer.normalize(trimmedUrl)
+            val canonicalWithoutSlash = canonicalUrl.removeSuffix("/")
+            val trimmedWithoutSlash = trimmedUrl.removeSuffix("/")
 
             // Duplicate detection check at both original and canonical levels
             val existingLink = repository.getLinkByCanonicalUrl(canonicalUrl)
+                ?: repository.getLinkByCanonicalUrl(canonicalWithoutSlash)
                 ?: repository.getLinkByUrl(trimmedUrl)
+                ?: repository.getLinkByUrl(trimmedWithoutSlash)
 
             if (existingLink != null) {
-                return Result.success(
-                    SaveResult(
-                        linkId = existingLink.id.toLong(),
-                        status = SaveStatus.ALREADY_EXISTS
+                if (updateExistingIfDuplicate) {
+                    val updatedNoteBody = when {
+                        !finalNoteBody.isNullOrBlank() && !existingLink.noteBodyMarkdown.isNullOrBlank() ->
+                            "${existingLink.noteBodyMarkdown}\n\n$finalNoteBody"
+                        !finalNoteBody.isNullOrBlank() -> finalNoteBody
+                        else -> existingLink.noteBodyMarkdown
+                    }
+                    val updatedTags = (existingLink.tags + tags).distinct()
+                    val updated = existingLink.copy(
+                        title = title ?: existingLink.title,
+                        description = description ?: existingLink.description,
+                        imageUrl = imageUrl ?: existingLink.imageUrl,
+                        folderId = folderId ?: existingLink.folderId,
+                        tags = updatedTags,
+                        noteTitle = noteTitle ?: existingLink.noteTitle,
+                        noteBodyMarkdown = updatedNoteBody,
+                        isPinned = isPinned || existingLink.isPinned,
+                        updatedAt = System.currentTimeMillis()
                     )
-                )
+                    repository.updateLink(updated)
+                    if (updated.metadataState != MetadataState.COMPLETED) {
+                        workManagerHelper.enqueueMetadataFetch(trimmedUrl, existingLink.id)
+                    }
+                    return Result.success(
+                        SaveResult(
+                            linkId = existingLink.id.toLong(),
+                            status = SaveStatus.UPDATED_EXISTING,
+                            existingLink = updated
+                        )
+                    )
+                } else if (!allowDuplicate) {
+                    return Result.success(
+                        SaveResult(
+                            linkId = existingLink.id.toLong(),
+                            status = SaveStatus.ALREADY_EXISTS,
+                            existingLink = existingLink
+                        )
+                    )
+                }
             }
 
             val domain = extractDomain(canonicalUrl)
@@ -134,11 +173,35 @@ class SaveLinkUseCase @Inject constructor(
             val patternMatches = try {
                 Patterns.WEB_URL.matcher(url).matches()
             } catch (e: Exception) {
-                url.matches(Regex("""https?://[a-zA-Z0-9.\-]+(?::\d+)?(?:/[^\s]*)?"""))
+                url.matches(Regex("""https?://[a-zA-Z0-9.\-]+(?::\d+)?(?:[/?#][^\s]*)?"""))
             }
             patternMatches && (url.startsWith("http://") || url.startsWith("https://"))
         } catch (e: Exception) {
             false
+        }
+    }
+
+    /**
+     * Checks if a URL or text input contains a duplicate that already exists in repository.
+     */
+    suspend fun checkExistingLink(url: String): Link? {
+        return try {
+            val rawInput = url.trim()
+            val extractedUrls = linkExtractor.extractUrls(rawInput)
+            val extractedUrl = extractedUrls.firstOrNull() ?: rawInput
+            val trimmedUrl = extractedUrl.trim()
+            if (!isValidUrl(trimmedUrl)) return null
+
+            val canonicalUrl = urlNormalizer.normalize(trimmedUrl)
+            val canonicalWithoutSlash = canonicalUrl.removeSuffix("/")
+            val trimmedWithoutSlash = trimmedUrl.removeSuffix("/")
+
+            repository.getLinkByCanonicalUrl(canonicalUrl)
+                ?: repository.getLinkByCanonicalUrl(canonicalWithoutSlash)
+                ?: repository.getLinkByUrl(trimmedUrl)
+                ?: repository.getLinkByUrl(trimmedWithoutSlash)
+        } catch (e: Exception) {
+            null
         }
     }
 }

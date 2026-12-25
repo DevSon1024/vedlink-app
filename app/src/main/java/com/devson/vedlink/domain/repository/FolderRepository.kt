@@ -10,4 +10,5 @@ interface FolderRepository {
     suspend fun updateFolder(folder: Folder)
     suspend fun deleteFolder(folder: Folder)
     fun getSubfolders(parentId: Int): Flow<List<Folder>>
+    fun searchFolders(query: String): Flow<List<Folder>>
 }

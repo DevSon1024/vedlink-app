@@ -1,30 +1,29 @@
 package com.devson.vedlink.ui.presentation.navigation
 
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.animation.*
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerState
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
 import androidx.navigation.NavHostController
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.navArgument
+import com.devson.vedlink.ui.presentation.components.SelectionBottomBarConfig
+import com.devson.vedlink.ui.presentation.components.TopBarConfig
 import com.devson.vedlink.ui.presentation.screens.*
 import com.devson.vedlink.ui.presentation.util.LinkDetailsPagerScreen
 import kotlinx.coroutines.launch
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.statusBars
-import androidx.compose.foundation.layout.padding
-import androidx.compose.ui.text.font.FontWeight
-import com.devson.vedlink.ui.presentation.components.TopBarConfig
 
 @Composable
 fun NavGraph(
@@ -32,7 +31,10 @@ fun NavGraph(
     pagerState: PagerState,
     onNavigateToDetails: (Int) -> Unit,
     onShowNewFolderAction: (((() -> Unit)?) -> Unit),
-    onOpenAddLink: ((String?) -> Unit)? = null
+    onOpenAddLink: ((String?) -> Unit)? = null,
+    noteIdToEdit: Long? = null,
+    onNoteEdited: () -> Unit = {},
+    onUpdateSelectionBottomBar: (SelectionBottomBarConfig) -> Unit = {}
 ) {
     val scope = rememberCoroutineScope()
 
@@ -41,7 +43,7 @@ fun NavGraph(
         startDestination = Screen.Home.route,
         enterTransition = {
             val targetRoute = targetState.destination.route
-            if (targetRoute != null && (targetRoute.startsWith("link_details") || targetRoute == Screen.About.route || targetRoute == Screen.Appearance.route || targetRoute == Screen.CustomizeHome.route || targetRoute == Screen.SearchTopics.route)) {
+            if (targetRoute != null && (targetRoute.startsWith("link_details") || targetRoute == Screen.About.route || targetRoute == Screen.Appearance.route || targetRoute == Screen.CustomizeHome.route || targetRoute == Screen.SearchTopics.route || targetRoute == Screen.Settings.route || targetRoute == Screen.Folders.route || targetRoute == Screen.Favorites.route)) {
                 slideIntoContainer(
                     AnimatedContentTransitionScope.SlideDirection.Start,
                     animationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMediumLow)
@@ -58,7 +60,7 @@ fun NavGraph(
         },
         exitTransition = {
             val targetRoute = targetState.destination.route
-            if (targetRoute != null && (targetRoute.startsWith("link_details") || targetRoute == Screen.About.route || targetRoute == Screen.Appearance.route || targetRoute == Screen.CustomizeHome.route || targetRoute == Screen.SearchTopics.route)) {
+            if (targetRoute != null && (targetRoute.startsWith("link_details") || targetRoute == Screen.About.route || targetRoute == Screen.Appearance.route || targetRoute == Screen.CustomizeHome.route || targetRoute == Screen.SearchTopics.route || targetRoute == Screen.Settings.route || targetRoute == Screen.Folders.route || targetRoute == Screen.Favorites.route)) {
                 fadeOut(animationSpec = spring(stiffness = Spring.StiffnessMediumLow)) + scaleOut(
                     targetScale = 0.94f,
                     animationSpec = spring(stiffness = Spring.StiffnessMediumLow)
@@ -72,7 +74,7 @@ fun NavGraph(
         },
         popEnterTransition = {
             val initialRoute = initialState.destination.route
-            if (initialRoute != null && (initialRoute.startsWith("link_details") || initialRoute == Screen.About.route || initialRoute == Screen.Appearance.route || initialRoute == Screen.CustomizeHome.route || initialRoute == Screen.SearchTopics.route)) {
+            if (initialRoute != null && (initialRoute.startsWith("link_details") || initialRoute == Screen.About.route || initialRoute == Screen.Appearance.route || initialRoute == Screen.CustomizeHome.route || initialRoute == Screen.SearchTopics.route || initialRoute == Screen.Settings.route || initialRoute == Screen.Folders.route || initialRoute == Screen.Favorites.route)) {
                 fadeIn(animationSpec = spring(stiffness = Spring.StiffnessMediumLow)) + scaleIn(
                     initialScale = 0.94f,
                     animationSpec = spring(stiffness = Spring.StiffnessMediumLow)
@@ -86,7 +88,7 @@ fun NavGraph(
         },
         popExitTransition = {
             val initialRoute = initialState.destination.route
-            if (initialRoute != null && (initialRoute.startsWith("link_details") || initialRoute == Screen.About.route || initialRoute == Screen.Appearance.route || initialRoute == Screen.CustomizeHome.route || initialRoute == Screen.SearchTopics.route)) {
+            if (initialRoute != null && (initialRoute.startsWith("link_details") || initialRoute == Screen.About.route || initialRoute == Screen.Appearance.route || initialRoute == Screen.CustomizeHome.route || initialRoute == Screen.SearchTopics.route || initialRoute == Screen.Settings.route || initialRoute == Screen.Folders.route || initialRoute == Screen.Favorites.route)) {
                 slideOutOfContainer(
                     AnimatedContentTransitionScope.SlideDirection.End,
                     animationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMediumLow)
@@ -152,9 +154,9 @@ fun NavGraph(
                             isActive = isActive,
                             onUpdateTopBarConfig = onUpdateConfig,
                             onNavigateToSavedLinks = { scope.launch { pagerState.scrollToPage(1) } },
-                            onNavigateToFolders = { scope.launch { pagerState.scrollToPage(2) } },
-                            onNavigateToFavorites = { scope.launch { pagerState.scrollToPage(3) } },
-                            onNavigateToSettings = { scope.launch { pagerState.scrollToPage(4) } },
+                            onNavigateToNotes = { scope.launch { pagerState.scrollToPage(2) } },
+                            onNavigateToLibrary = { scope.launch { pagerState.scrollToPage(3) } },
+                            onNavigateToSettings = { navController.navigate(Screen.Settings.route) },
                             onNavigateToSearchTopics = { navController.navigate(Screen.SearchTopics.route) },
                             onNavigateToDetails = onNavigateToDetails,
                             onOpenAddLink = onOpenAddLink
@@ -162,31 +164,69 @@ fun NavGraph(
                         1 -> SavedLinksScreen(
                             isActive = isActive,
                             onUpdateTopBarConfig = onUpdateConfig,
+                            onUpdateSelectionBottomBar = onUpdateSelectionBottomBar,
                             onNavigateToDetails = { linkId, linkIds ->
                                 navController.navigate(Screen.LinkDetailsPager.createRoute(linkId, linkIds))
                             }
                         )
-                        2 -> FoldersScreen(
+                        2 -> NotesScreen(
                             isActive = isActive,
                             onUpdateTopBarConfig = onUpdateConfig,
-                            onNavigateToDetails = onNavigateToDetails,
-                            onShowNewFolderAction = onShowNewFolderAction
+                            onUpdateSelectionBottomBar = onUpdateSelectionBottomBar,
+                            noteIdToEdit = noteIdToEdit,
+                            onNoteEdited = onNoteEdited
                         )
-                        3 -> FavoritesScreen(
+                        3 -> LibraryScreen(
                             isActive = isActive,
                             onUpdateTopBarConfig = onUpdateConfig,
-                            onNavigateToDetails = onNavigateToDetails
-                        )
-                        4 -> SettingsScreen(
-                            isActive = isActive,
-                            onUpdateTopBarConfig = onUpdateConfig,
-                            onNavigateToAbout = { navController.navigate(Screen.About.route) },
-                            onNavigateToAppearance = { navController.navigate(Screen.Appearance.route) },
-                            onNavigateToCustomizeHome = { navController.navigate(Screen.CustomizeHome.route) }
+                            onNavigateToFavorites = { navController.navigate(Screen.Favorites.route) },
+                            onNavigateToSettings = { navController.navigate(Screen.Settings.route) },
+                            onNavigateToFolderDetails = { navController.navigate(Screen.Folders.route) },
+                            onNavigateToSmartCollection = { navController.navigate(Screen.SearchTopics.route) }
                         )
                     }
                 }
             }
+        }
+
+        composable(Screen.Notes.route) {
+            NotesScreen(isActive = true)
+        }
+
+        composable(Screen.Library.route) {
+            LibraryScreen(
+                isActive = true,
+                onNavigateToFavorites = { navController.navigate(Screen.Favorites.route) },
+                onNavigateToSettings = { navController.navigate(Screen.Settings.route) },
+                onNavigateToFolderDetails = { navController.navigate(Screen.Folders.route) },
+                onNavigateToSmartCollection = { navController.navigate(Screen.SearchTopics.route) }
+            )
+        }
+
+        composable(Screen.Folders.route) {
+            FoldersScreen(
+                isActive = true,
+                onUpdateSelectionBottomBar = onUpdateSelectionBottomBar,
+                onNavigateToDetails = onNavigateToDetails,
+                onShowNewFolderAction = onShowNewFolderAction
+            )
+        }
+
+        composable(Screen.Favorites.route) {
+            FavoritesScreen(
+                isActive = true,
+                onUpdateSelectionBottomBar = onUpdateSelectionBottomBar,
+                onNavigateToDetails = onNavigateToDetails
+            )
+        }
+
+        composable(Screen.Settings.route) {
+            SettingsScreen(
+                isActive = true,
+                onNavigateToAbout = { navController.navigate(Screen.About.route) },
+                onNavigateToAppearance = { navController.navigate(Screen.Appearance.route) },
+                onNavigateToCustomizeHome = { navController.navigate(Screen.CustomizeHome.route) }
+            )
         }
 
         composable(Screen.About.route) {

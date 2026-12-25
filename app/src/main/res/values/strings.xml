@@ -2,5 +2,10 @@
 <resources>
     <!-- This will be overridden by build variants -->
     <string name="app_name">VedLink</string>
-    <!-- Other strings -->
+    <string name="widget_quick_capture_name">Quick Capture</string>
+    <string name="widget_quick_capture_description">Capture links, notes, or clipboard instantly</string>
+    <string name="widget_search_name">VedLink Search</string>
+    <string name="widget_search_description">Quickly search your links and notes</string>
+    <string name="widget_recent_items_name">Recent Items</string>
+    <string name="widget_recent_items_description">View and open your recently saved links and notes</string>
 </resources>
