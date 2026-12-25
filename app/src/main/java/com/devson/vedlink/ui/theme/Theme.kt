@@ -11,7 +11,9 @@ import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
@@ -26,9 +28,14 @@ private val LightColorScheme = lightColorScheme(
     primaryContainer = VedLinkPrimaryContainerLight,
     onPrimaryContainer = VedLinkOnPrimaryContainerLight,
     secondary = VedLinkSecondaryLight,
+    secondaryContainer = VedLinkSecondaryContainerLight,
+    onSecondaryContainer = VedLinkOnSecondaryContainerLight,
     background = VedLinkBackgroundLight,
     surface = VedLinkSurfaceLight,
+    surfaceContainerLowest = VedLinkSurfaceLowestLight,
     surfaceContainerLow = VedLinkSurfaceLowLight,
+    surfaceContainer = VedLinkSurfaceContainerLight,
+    surfaceContainerHigh = VedLinkSurfaceHighLight,
     surfaceContainerHighest = VedLinkSurfaceHighestLight,
     outlineVariant = VedLinkOutlineVariantLight
 )
@@ -39,9 +46,13 @@ private val DarkColorScheme = darkColorScheme(
     primaryContainer = VedLinkPrimaryContainerDark,
     onPrimaryContainer = VedLinkOnPrimaryContainerDark,
     secondary = VedLinkSecondaryDark,
+    secondaryContainer = VedLinkSecondaryContainerDark,
+    onSecondaryContainer = VedLinkOnSecondaryContainerDark,
     background = VedLinkBackgroundDark,
     surface = VedLinkSurfaceDark,
     surfaceContainerLow = VedLinkSurfaceLowDark,
+    surfaceContainer = VedLinkSurfaceContainerDark,
+    surfaceContainerHigh = VedLinkSurfaceHighDark,
     surfaceContainerHighest = VedLinkSurfaceHighestDark,
     outlineVariant = VedLinkOutlineVariantDark
 )
@@ -49,7 +60,7 @@ private val DarkColorScheme = darkColorScheme(
 val VedLinkShapes = Shapes(
     extraSmall = RoundedCornerShape(8.dp),
     small = RoundedCornerShape(12.dp),
-    medium = RoundedCornerShape(16.dp),
+    medium = RoundedCornerShape(20.dp),
     large = RoundedCornerShape(24.dp),
     extraLarge = RoundedCornerShape(28.dp)
 )
@@ -81,14 +92,16 @@ fun VedLinkTheme(
             background = Color.Black,
             surface = Color.Black,
             surfaceContainerLowest = Color.Black,
-            surfaceContainerLow = Color(0xFF0A0A0A),
-            surfaceContainer = Color(0xFF121212),
-            surfaceContainerHigh = Color(0xFF181818),
-            surfaceContainerHighest = Color(0xFF202020)
+            surfaceContainerLow = Color(0xFF0E0E10),
+            surfaceContainer = Color(0xFF17171A),
+            surfaceContainerHigh = Color(0xFF1E1E22),
+            surfaceContainerHighest = Color(0xFF26262B)
         )
     } else {
         baseScheme
     }
+
+    val appSurfaces = remember(colorScheme) { resolveAppSurfaceTokens(colorScheme) }
 
     val view = LocalView.current
     if (!view.isInEditMode) {
@@ -105,10 +118,12 @@ fun VedLinkTheme(
         }
     }
 
-    MaterialTheme(
-        colorScheme = colorScheme,
-        typography = Typography,
-        shapes = VedLinkShapes,
-        content = content
-    )
+    CompositionLocalProvider(LocalAppSurfaceTokens provides appSurfaces) {
+        MaterialTheme(
+            colorScheme = colorScheme,
+            typography = Typography,
+            shapes = VedLinkShapes,
+            content = content
+        )
+    }
 }

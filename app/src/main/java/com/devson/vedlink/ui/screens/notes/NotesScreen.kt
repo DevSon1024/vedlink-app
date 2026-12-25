@@ -39,15 +39,19 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.devson.vedlink.ui.components.ExpressiveSectionHeader
+import com.devson.vedlink.ui.theme.appSurfaces
 
 @Composable
 fun NotesScreen(
@@ -58,7 +62,10 @@ fun NotesScreen(
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val hasNotes = uiState.pinnedNotes.isNotEmpty() || uiState.otherNotes.isNotEmpty()
 
+    val surfaces = MaterialTheme.appSurfaces
+
     Scaffold(
+        containerColor = surfaces.pageBackground,
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = {
             Row(
@@ -75,6 +82,13 @@ fun NotesScreen(
                     placeholder = { Text("Search notes...") },
                     leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
                     singleLine = true,
+                    shape = RoundedCornerShape(28.dp),
+                    colors = TextFieldDefaults.colors(
+                        focusedContainerColor = surfaces.nestedContainer,
+                        unfocusedContainerColor = surfaces.nestedContainer,
+                        focusedIndicatorColor = Color.Transparent,
+                        unfocusedIndicatorColor = Color.Transparent
+                    ),
                     modifier = Modifier.weight(1f)
                 )
                 IconButton(onClick = viewModel::toggleLayout) {
@@ -186,12 +200,7 @@ fun NotesScreen(
 
 @Composable
 private fun SectionLabel(text: String) {
-    Text(
-        text = text,
-        style = MaterialTheme.typography.labelMedium,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.padding(vertical = 4.dp)
-    )
+    ExpressiveSectionHeader(title = text, modifier = Modifier.padding(horizontal = 0.dp))
 }
 
 @Composable
@@ -202,13 +211,12 @@ private fun SimpleNoteCard(
     onDeleteClick: () -> Unit
 ) {
     Surface(
-        shape = RoundedCornerShape(12.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        shape = RoundedCornerShape(20.dp),
+        color = MaterialTheme.appSurfaces.cardContainer,
         modifier = Modifier
             .fillMaxWidth()
             .height(148.dp)
-            .clip(RoundedCornerShape(12.dp))
+            .clip(RoundedCornerShape(20.dp))
             .clickable(onClick = onClick)
     ) {
         Column(

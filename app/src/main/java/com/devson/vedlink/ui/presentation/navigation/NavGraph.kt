@@ -14,6 +14,9 @@ import com.devson.vedlink.ui.screens.collections.FolderDetailScreen
 import com.devson.vedlink.ui.screens.details.LinkDetailsPagerScreen
 import com.devson.vedlink.ui.screens.notes.NoteEditorScreen
 import com.devson.vedlink.ui.screens.notes.NotesScreen
+import com.devson.vedlink.ui.screens.settings.AboutSettingsScreen
+import com.devson.vedlink.ui.screens.settings.AppearanceSettingsScreen
+import com.devson.vedlink.ui.screens.settings.DataBackupSettingsScreen
 import com.devson.vedlink.ui.screens.settings.SettingsScreen
 
 @Composable
@@ -57,7 +60,23 @@ fun NavGraph(navController: NavHostController) {
         }
 
         composable(Screen.Settings.route) {
-            SettingsScreen()
+            SettingsScreen(
+                onOpenAppearance = { navController.navigate(Screen.AppearanceSettings.route) },
+                onOpenDataBackup = { navController.navigate(Screen.DataBackupSettings.route) },
+                onOpenAbout = { navController.navigate(Screen.AboutSettings.route) }
+            )
+        }
+
+        composable(Screen.AppearanceSettings.route) {
+            AppearanceSettingsScreen(onNavigateBack = { navController.popBackStack() })
+        }
+
+        composable(Screen.DataBackupSettings.route) {
+            DataBackupSettingsScreen(onNavigateBack = { navController.popBackStack() })
+        }
+
+        composable(Screen.AboutSettings.route) {
+            AboutSettingsScreen(onNavigateBack = { navController.popBackStack() })
         }
 
         composable(

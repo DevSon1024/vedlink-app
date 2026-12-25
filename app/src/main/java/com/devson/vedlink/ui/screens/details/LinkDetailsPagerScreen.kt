@@ -36,6 +36,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import com.devson.vedlink.ui.theme.appSurfaces
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -90,9 +92,15 @@ fun LinkDetailsPagerScreen(
         viewModel.setActivePage(pagerState.currentPage)
     }
 
+    val surfaces = MaterialTheme.appSurfaces
+
     Scaffold(
+        containerColor = surfaces.pageBackground,
         topBar = {
             TopAppBar(
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = surfaces.pageBackground
+                ),
                 title = {
                     Text(
                         text = activeLink?.domain ?: "Link Details",
@@ -157,7 +165,7 @@ fun LinkDetailsPagerScreen(
         },
         bottomBar = {
             if (activeLink != null) {
-                BottomAppBar {
+                BottomAppBar(containerColor = surfaces.navChromeContainer) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()

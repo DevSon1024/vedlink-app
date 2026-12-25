@@ -42,6 +42,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
+import com.devson.vedlink.ui.theme.appSurfaces
 
 @Immutable
 data class LinkUiItem(
@@ -88,8 +89,9 @@ fun LinkGridCard(
     val border = if (isSelected) {
         BorderStroke(2.dp, MaterialTheme.colorScheme.primary)
     } else {
-        BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+        null
     }
+    val surfaces = MaterialTheme.appSurfaces
 
     var previewFailed by remember(item.previewImageUrl) { mutableStateOf(false) }
 
@@ -114,12 +116,12 @@ fun LinkGridCard(
     }
 
     Surface(
-        shape = RoundedCornerShape(12.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        shape = RoundedCornerShape(20.dp),
+        color = surfaces.cardContainer,
         border = border,
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
+            .clip(RoundedCornerShape(20.dp))
             .combinedClickable(onClick = onClick, onLongClick = onLongClick)
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
@@ -127,7 +129,7 @@ fun LinkGridCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .aspectRatio(16f / 9f)
-                    .background(MaterialTheme.colorScheme.surfaceContainerHighest),
+                    .background(surfaces.nestedContainer),
                 contentAlignment = Alignment.Center
             ) {
                 if (previewRequest != null && !previewFailed) {
@@ -273,8 +275,9 @@ fun LinkListCard(
     val border = if (isSelected) {
         BorderStroke(2.dp, MaterialTheme.colorScheme.primary)
     } else {
-        BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+        null
     }
+    val surfaces = MaterialTheme.appSurfaces
 
     var previewFailed by remember(item.previewImageUrl) { mutableStateOf(false) }
 
@@ -299,13 +302,13 @@ fun LinkListCard(
     }
 
     Surface(
-        shape = RoundedCornerShape(12.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        shape = RoundedCornerShape(20.dp),
+        color = surfaces.cardContainer,
         border = border,
         modifier = modifier
             .fillMaxWidth()
             .height(88.dp)
-            .clip(RoundedCornerShape(12.dp))
+            .clip(RoundedCornerShape(20.dp))
             .combinedClickable(onClick = onClick, onLongClick = onLongClick)
     ) {
         Row(
@@ -317,8 +320,8 @@ fun LinkListCard(
             Box(
                 modifier = Modifier
                     .size(68.dp)
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(MaterialTheme.colorScheme.surfaceContainerHighest),
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(surfaces.nestedContainer),
                 contentAlignment = Alignment.Center
             ) {
                 if (thumbRequest != null && !previewFailed) {

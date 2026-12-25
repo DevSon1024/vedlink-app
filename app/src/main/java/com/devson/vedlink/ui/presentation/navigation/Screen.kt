@@ -8,6 +8,10 @@ sealed class Screen(val route: String) {
     data object Notes : Screen("notes")
     data object Settings : Screen("settings")
 
+    data object AppearanceSettings : Screen("settings/appearance")
+    data object DataBackupSettings : Screen("settings/data")
+    data object AboutSettings : Screen("settings/about")
+
     data object LinkDetails : Screen("link_details/{linkId}") {
         fun createRoute(linkId: Long) = "link_details/$linkId"
     }

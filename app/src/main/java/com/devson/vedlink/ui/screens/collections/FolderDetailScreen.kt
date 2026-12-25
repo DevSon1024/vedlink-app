@@ -29,6 +29,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.devson.vedlink.data.preferences.LayoutMode
+import com.devson.vedlink.ui.components.ExpressiveScaffold
 import com.devson.vedlink.ui.components.LinkGridCard
 import com.devson.vedlink.ui.components.LinkListCard
 
@@ -59,16 +60,12 @@ fun FolderDetailScreen(
     val gridColumns by viewModel.linkGridColumns.collectAsStateWithLifecycle()
     val displayOptions by viewModel.displayOptions.collectAsStateWithLifecycle()
 
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text(folderTitle) },
-                navigationIcon = {
-                    IconButton(onClick = onNavigateBack) {
-                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
-                    }
-                }
-            )
+    ExpressiveScaffold(
+        title = folderTitle,
+        navigationIcon = {
+            IconButton(onClick = onNavigateBack) {
+                Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
+            }
         }
     ) { innerPadding ->
         if (links.isEmpty()) {

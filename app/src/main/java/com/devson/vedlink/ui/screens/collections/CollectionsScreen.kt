@@ -66,6 +66,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import com.devson.vedlink.data.preferences.LayoutMode
+import com.devson.vedlink.ui.components.ExpressiveScaffold
+import com.devson.vedlink.ui.theme.appSurfaces
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -81,24 +83,19 @@ fun CollectionsScreen(
     var showCreateDialog by rememberSaveable { mutableStateOf(false) }
     var renamingFolder by remember { mutableStateOf<FolderUiItem?>(null) }
 
-    Scaffold(
-        contentWindowInsets = WindowInsets(0, 0, 0, 0),
-        topBar = {
-            TopAppBar(
-                title = { Text("Collections") },
-                actions = {
-                    IconButton(onClick = viewModel::toggleLayoutMode) {
-                        Icon(
-                            imageVector = if (uiState.layoutMode == LayoutMode.GRID) {
-                                Icons.AutoMirrored.Rounded.ViewList
-                            } else {
-                                Icons.Rounded.GridView
-                            },
-                            contentDescription = "Toggle View"
-                        )
-                    }
-                }
-            )
+    ExpressiveScaffold(
+        title = "Collections",
+        actions = {
+            IconButton(onClick = viewModel::toggleLayoutMode) {
+                Icon(
+                    imageVector = if (uiState.layoutMode == LayoutMode.GRID) {
+                        Icons.AutoMirrored.Rounded.ViewList
+                    } else {
+                        Icons.Rounded.GridView
+                    },
+                    contentDescription = "Toggle View"
+                )
+            }
         },
         floatingActionButton = {
             if (activeTab == CollectionTab.CUSTOM_FOLDERS) {
@@ -270,13 +267,12 @@ private fun FolderSquareCard(
 
     Box {
         Surface(
-            shape = RoundedCornerShape(16.dp),
-            color = MaterialTheme.colorScheme.surfaceContainerLow,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+            shape = RoundedCornerShape(24.dp),
+            color = MaterialTheme.appSurfaces.cardContainer,
             modifier = Modifier
                 .fillMaxWidth()
                 .aspectRatio(1f)
-                .clip(RoundedCornerShape(16.dp))
+                .clip(RoundedCornerShape(24.dp))
                 .combinedClickable(
                     onClick = onClick,
                     onLongClick = { if (onRename != null || onDelete != null) showMenu = true }
@@ -362,12 +358,11 @@ private fun FolderListRow(
 
     Box {
         Surface(
-            shape = RoundedCornerShape(12.dp),
-            color = MaterialTheme.colorScheme.surfaceContainerLow,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+            shape = RoundedCornerShape(20.dp),
+            color = MaterialTheme.appSurfaces.cardContainer,
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(12.dp))
+                .clip(RoundedCornerShape(20.dp))
                 .combinedClickable(
                     onClick = onClick,
                     onLongClick = { if (onRename != null || onDelete != null) showMenu = true }
@@ -434,6 +429,8 @@ private fun FolderNameDialog(
     var text by remember(initialName) { mutableStateOf(initialName) }
     AlertDialog(
         onDismissRequest = onDismiss,
+        containerColor = MaterialTheme.appSurfaces.cardContainer,
+        shape = RoundedCornerShape(28.dp),
         title = { Text(title) },
         text = {
             OutlinedTextField(

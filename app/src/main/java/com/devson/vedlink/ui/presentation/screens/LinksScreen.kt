@@ -25,9 +25,11 @@ import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -36,7 +38,11 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.ui.graphics.Color
+import com.devson.vedlink.ui.theme.appSurfaces
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -75,11 +81,17 @@ fun LinksScreen(
     var editingLink by remember { mutableStateOf<LinkUiItem?>(null) }
     var showFolderDialog by rememberSaveable { mutableStateOf(false) }
 
+    val surfaces = MaterialTheme.appSurfaces
+
     Scaffold(
+        containerColor = surfaces.pageBackground,
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = {
             if (isSelectionMode) {
                 TopAppBar(
+                    colors = TopAppBarDefaults.topAppBarColors(
+                        containerColor = surfaces.scrolledTopBar
+                    ),
                     title = { Text("${selectedIds.size} selected") },
                     navigationIcon = {
                         IconButton(onClick = { selectedIds = emptySet() }) {
@@ -119,6 +131,13 @@ fun LinksScreen(
                         placeholder = { Text("Search links...") },
                         leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
                         singleLine = true,
+                        shape = RoundedCornerShape(28.dp),
+                        colors = TextFieldDefaults.colors(
+                            focusedContainerColor = surfaces.nestedContainer,
+                            unfocusedContainerColor = surfaces.nestedContainer,
+                            focusedIndicatorColor = Color.Transparent,
+                            unfocusedIndicatorColor = Color.Transparent
+                        ),
                         modifier = Modifier.weight(1f)
                     )
                     IconButton(onClick = { showViewSettings = true }) {
@@ -143,6 +162,10 @@ fun LinksScreen(
                 .fillMaxSize()
                 .padding(top = innerPadding.calculateTopPadding())
         ) {
+            val chipColors = FilterChipDefaults.filterChipColors(
+                containerColor = surfaces.cardContainer,
+                selectedContainerColor = MaterialTheme.colorScheme.primaryContainer
+            )
             LazyRow(
                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -151,6 +174,8 @@ fun LinksScreen(
                     FilterChip(
                         selected = uiState.activeFilter == LinkFilter.All,
                         onClick = { viewModel.onFilterChange(LinkFilter.All) },
+                        colors = chipColors,
+                        border = null,
                         label = { Text("All") }
                     )
                 }
@@ -158,6 +183,8 @@ fun LinksScreen(
                     FilterChip(
                         selected = uiState.activeFilter == LinkFilter.Favorites,
                         onClick = { viewModel.onFilterChange(LinkFilter.Favorites) },
+                        colors = chipColors,
+                        border = null,
                         label = { Text("Favorites") }
                     )
                 }
@@ -165,6 +192,8 @@ fun LinksScreen(
                     FilterChip(
                         selected = uiState.activeFilter == LinkFilter.Unread,
                         onClick = { viewModel.onFilterChange(LinkFilter.Unread) },
+                        colors = chipColors,
+                        border = null,
                         label = { Text("Unread") }
                     )
                 }
@@ -177,6 +206,8 @@ fun LinksScreen(
                                 if (active) LinkFilter.All else LinkFilter.ByTag(tag.id, tag.name)
                             )
                         },
+                        colors = chipColors,
+                        border = null,
                         label = { Text("#${tag.name}") }
                     )
                 }
@@ -314,6 +345,8 @@ fun LinksScreen(
     if (showFolderDialog) {
         AlertDialog(
             onDismissRequest = { showFolderDialog = false },
+            containerColor = surfaces.cardContainer,
+            shape = RoundedCornerShape(28.dp),
             title = { Text("Move to Folder") },
             text = {
                 Column {

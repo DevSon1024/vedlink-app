@@ -28,6 +28,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.devson.vedlink.ui.theme.appSurfaces
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.qrcode.QRCodeWriter
 import kotlinx.coroutines.Dispatchers
@@ -57,6 +58,8 @@ fun LinkQrDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
+        containerColor = MaterialTheme.appSurfaces.cardContainer,
+        shape = RoundedCornerShape(28.dp),
         title = { Text("Share QR Code") },
         text = {
             Column(

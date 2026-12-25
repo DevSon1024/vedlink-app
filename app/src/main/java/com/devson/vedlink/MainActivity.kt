@@ -19,6 +19,7 @@ import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
@@ -35,6 +36,7 @@ import com.devson.vedlink.data.preferences.ThemeMode
 import com.devson.vedlink.ui.presentation.navigation.NavGraph
 import com.devson.vedlink.ui.presentation.navigation.Screen
 import com.devson.vedlink.ui.theme.VedLinkTheme
+import com.devson.vedlink.ui.theme.appSurfaces
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
 
@@ -79,6 +81,7 @@ class MainActivity : ComponentActivity() {
 
                 Scaffold(
                     modifier = Modifier.fillMaxSize(),
+                    containerColor = MaterialTheme.appSurfaces.pageBackground,
                     contentWindowInsets = WindowInsets(0, 0, 0, 0),
                     bottomBar = {
                         AnimatedVisibility(
@@ -86,7 +89,9 @@ class MainActivity : ComponentActivity() {
                             enter = slideInVertically { it } + fadeIn(),
                             exit = slideOutVertically { it } + fadeOut()
                         ) {
-                            NavigationBar {
+                            NavigationBar(
+                                containerColor = MaterialTheme.appSurfaces.navChromeContainer
+                            ) {
                                 tabs.forEach { tab ->
                                     NavigationBarItem(
                                         selected = currentRoute == tab.screen.route,

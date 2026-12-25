@@ -57,6 +57,7 @@ import coil.request.ImageRequest
 import com.devson.vedlink.data.local.entity.FolderEntity
 import com.devson.vedlink.data.local.entity.LinkEntity
 import com.devson.vedlink.data.local.entity.TagEntity
+import com.devson.vedlink.ui.theme.appSurfaces
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -79,6 +80,7 @@ fun LinkDetailsContent(
     onRefreshMetadata: () -> Unit
 ) {
     val context = LocalContext.current
+    val surfaces = MaterialTheme.appSurfaces
     var previewFailed by remember(link.previewImageUrl) { mutableStateOf(false) }
     var showUrlDialog by remember { mutableStateOf(false) }
     var showFolderMenu by remember { mutableStateOf(false) }
@@ -117,8 +119,8 @@ fun LinkDetailsContent(
             modifier = Modifier
                 .fillMaxWidth()
                 .aspectRatio(16f / 9f)
-                .clip(RoundedCornerShape(16.dp))
-                .background(MaterialTheme.colorScheme.surfaceContainerHighest),
+                .clip(RoundedCornerShape(24.dp))
+                .background(surfaces.nestedContainer),
             contentAlignment = Alignment.Center
         ) {
             if (previewRequest != null && !previewFailed) {
@@ -153,12 +155,11 @@ fun LinkDetailsContent(
         )
 
         Surface(
-            shape = RoundedCornerShape(12.dp),
-            color = MaterialTheme.colorScheme.surfaceContainerLow,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+            shape = RoundedCornerShape(20.dp),
+            color = surfaces.cardContainer,
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(12.dp))
+                .clip(RoundedCornerShape(20.dp))
                 .combinedClickable(
                     onClick = onOpenUrl,
                     onLongClick = { showUrlDialog = true }
@@ -191,15 +192,15 @@ fun LinkDetailsContent(
 
         if (!link.description.isNullOrBlank()) {
             Surface(
-                shape = RoundedCornerShape(12.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                shape = RoundedCornerShape(20.dp),
+                color = surfaces.cardContainer,
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Text(
                     text = link.description,
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(12.dp)
+                    modifier = Modifier.padding(16.dp)
                 )
             }
         }
@@ -309,6 +310,8 @@ fun LinkDetailsContent(
         var urlDraft by remember(link.url) { mutableStateOf(link.url) }
         AlertDialog(
             onDismissRequest = { showUrlDialog = false },
+            containerColor = surfaces.cardContainer,
+            shape = RoundedCornerShape(28.dp),
             title = { Text("URL Actions") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
