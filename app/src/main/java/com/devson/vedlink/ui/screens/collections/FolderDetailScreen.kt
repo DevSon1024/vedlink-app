@@ -94,13 +94,13 @@ fun FolderDetailScreen(
                 items(links, key = { it.id }, contentType = { "link_grid" }) { item ->
                     LinkGridCard(
                         item = item,
+                        gridColumns = gridColumns,
                         context = context,
                         displayOptions = displayOptions,
                         isSelected = false,
                         onClick = { onLinkClick(item.id) },
                         onLongClick = {},
-                        onFavoriteClick = { viewModel.toggleFavorite(item.id, item.isFavorite) },
-                        onMoreClick = { onLinkClick(item.id) }
+                        onFavoriteClick = { viewModel.toggleFavorite(item.id, item.isFavorite) }
                     )
                 }
             }
@@ -120,8 +120,7 @@ fun FolderDetailScreen(
                         isSelected = false,
                         onClick = { onLinkClick(item.id) },
                         onLongClick = {},
-                        onFavoriteClick = { viewModel.toggleFavorite(item.id, item.isFavorite) },
-                        onMoreClick = { onLinkClick(item.id) }
+                        onFavoriteClick = { viewModel.toggleFavorite(item.id, item.isFavorite) }
                     )
                 }
             }

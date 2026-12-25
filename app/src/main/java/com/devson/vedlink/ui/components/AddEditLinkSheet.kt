@@ -2,25 +2,34 @@ package com.devson.vedlink.ui.components
 
 import android.content.ClipboardManager
 import android.content.Context
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import com.devson.vedlink.ui.theme.appSurfaces
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentPaste
+import androidx.compose.material.icons.rounded.CreateNewFolder
+import androidx.compose.material.icons.rounded.Language
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Restore
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenuItem
@@ -35,22 +44,32 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MenuAnchorType
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import coil.compose.AsyncImage
+import coil.request.ImageRequest
 import com.devson.vedlink.data.local.entity.FolderEntity
 import com.devson.vedlink.data.local.entity.TagEntity
 import com.devson.vedlink.data.network.LinkMetadata
+import com.devson.vedlink.ui.theme.appSurfaces
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -60,6 +79,7 @@ fun AddEditLinkSheet(
     existingTags: List<TagEntity>,
     onFetchPreview: suspend (String) -> LinkMetadata?,
     onSanitizeClipboard: (String?) -> String?,
+    onCreateFolderInline: (suspend (String) -> Long?)? = null,
     onSave: (
         url: String,
         title: String?,
@@ -73,45 +93,65 @@ fun AddEditLinkSheet(
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val surfaces = MaterialTheme.appSurfaces
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+
     var url by remember(editingLink) { mutableStateOf(editingLink?.url ?: "") }
     var title by remember(editingLink) { mutableStateOf(editingLink?.title ?: "") }
     var description by remember(editingLink) { mutableStateOf(editingLink?.description ?: "") }
     var previewImageUrl by remember(editingLink) { mutableStateOf(editingLink?.previewImageUrl ?: "") }
     var faviconUrl by remember(editingLink) { mutableStateOf(editingLink?.faviconUrl ?: "") }
+    var previewDomain by remember(editingLink) { mutableStateOf(editingLink?.domain ?: "") }
     var selectedFolderId by remember(editingLink) { mutableStateOf(editingLink?.folderId) }
     var personalNote by remember(editingLink) { mutableStateOf(editingLink?.personalNote ?: "") }
     var selectedTags by remember(editingLink) { mutableStateOf(editingLink?.tags ?: emptyList()) }
     var newTagInput by remember { mutableStateOf("") }
     var isFetchingPreview by remember { mutableStateOf(false) }
     var folderExpanded by remember { mutableStateOf(false) }
+    var showNewFolderDialog by remember { mutableStateOf(false) }
+
+    suspend fun triggerFetch(targetUrl: String) {
+        if (targetUrl.isBlank()) return
+        isFetchingPreview = true
+        val meta = onFetchPreview(targetUrl)
+        isFetchingPreview = false
+        if (meta != null) {
+            if (title.isBlank() || editingLink == null) {
+                title = meta.title ?: title
+            }
+            if (description.isBlank() || editingLink == null) {
+                description = meta.description ?: description
+            }
+            if (previewImageUrl.isBlank() || editingLink == null) {
+                previewImageUrl = meta.previewImageUrl ?: previewImageUrl
+            }
+            faviconUrl = meta.faviconUrl ?: faviconUrl
+            previewDomain = meta.domain ?: previewDomain
+        }
+    }
 
     LaunchedEffect(url) {
         if (editingLink == null && url.isNotBlank()) {
-            delay(400)
-            isFetchingPreview = true
-            val meta = onFetchPreview(url)
-            isFetchingPreview = false
-            if (meta != null) {
-                if (title.isBlank()) title = meta.title.orEmpty()
-                if (description.isBlank()) description = meta.description.orEmpty()
-                if (previewImageUrl.isBlank()) previewImageUrl = meta.previewImageUrl.orEmpty()
-                if (faviconUrl.isBlank()) faviconUrl = meta.faviconUrl.orEmpty()
-            }
+            delay(500)
+            triggerFetch(url)
         }
     }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
-        containerColor = MaterialTheme.appSurfaces.cardContainer,
+        sheetState = sheetState,
+        containerColor = surfaces.cardContainer,
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .imePadding()
                 .verticalScroll(rememberScrollState())
+                .imePadding()
+                .navigationBarsPadding()
                 .padding(horizontal = 20.dp)
-                .padding(bottom = 28.dp),
+                .padding(bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Text(
@@ -119,39 +159,112 @@ fun AddEditLinkSheet(
                 style = MaterialTheme.typography.titleLarge
             )
 
-            if (isFetchingPreview) {
-                LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
-            }
-
             OutlinedTextField(
                 value = url,
                 onValueChange = { url = it },
                 label = { Text("URL") },
                 singleLine = true,
                 trailingIcon = {
-                    IconButton(onClick = {
-                        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                        val raw = cm?.primaryClip?.getItemAt(0)?.coerceToText(context)?.toString()
-                        onSanitizeClipboard(raw)?.let { url = it }
-                    }) {
-                        Icon(Icons.Rounded.ContentPaste, contentDescription = "Paste URL")
+                    if (url.isNotEmpty()) {
+                        IconButton(onClick = { url = "" }) {
+                            Icon(Icons.Rounded.Close, contentDescription = "Clear URL")
+                        }
                     }
                 },
                 modifier = Modifier.fillMaxWidth()
             )
 
-            if (editingLink != null && url.trim() != editingLink.originalUrl) {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
                 AssistChip(
-                    onClick = { url = editingLink.originalUrl },
-                    label = { Text("Restore Original URL") },
+                    onClick = {
+                        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                        val raw = cm?.primaryClip?.getItemAt(0)?.coerceToText(context)?.toString()
+                        onSanitizeClipboard(raw)?.let { url = it }
+                    },
+                    label = { Text("Paste") },
                     leadingIcon = {
-                        Icon(
-                            Icons.Rounded.Restore,
-                            contentDescription = null,
-                            modifier = Modifier.size(16.dp)
-                        )
+                        Icon(Icons.Rounded.ContentPaste, contentDescription = null, modifier = Modifier.size(16.dp))
                     }
                 )
+
+                AssistChip(
+                    enabled = url.isNotBlank() && !isFetchingPreview,
+                    onClick = { scope.launch { triggerFetch(url) } },
+                    label = { Text("Fetch") },
+                    leadingIcon = {
+                        Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
+                    }
+                )
+
+                if (editingLink != null && url.trim() != editingLink.originalUrl) {
+                    AssistChip(
+                        onClick = { url = editingLink.originalUrl },
+                        label = { Text("Restore Original") },
+                        leadingIcon = {
+                            Icon(Icons.Rounded.Restore, contentDescription = null, modifier = Modifier.size(16.dp))
+                        }
+                    )
+                }
+            }
+
+            if (isFetchingPreview) {
+                LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+            }
+
+            if (url.isNotBlank() && (title.isNotBlank() || previewImageUrl.isNotBlank() || faviconUrl.isNotBlank())) {
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = surfaces.nestedContainer,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier.padding(10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(56.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(surfaces.cardContainer),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            val img = previewImageUrl.takeIf { it.isNotBlank() } ?: faviconUrl.takeIf { it.isNotBlank() }
+                            if (img != null) {
+                                val req = remember(img) {
+                                    ImageRequest.Builder(context).data(img).size(120, 120).crossfade(false).build()
+                                }
+                                AsyncImage(
+                                    model = req,
+                                    contentDescription = null,
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier.fillMaxSize()
+                                )
+                            } else {
+                                Icon(Icons.Rounded.Language, contentDescription = null)
+                            }
+                        }
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = title.ifBlank { previewDomain.ifBlank { url } },
+                                style = MaterialTheme.typography.titleSmall,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            if (previewDomain.isNotBlank()) {
+                                Text(
+                                    text = previewDomain,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1
+                                )
+                            }
+                        }
+                    }
+                }
             }
 
             OutlinedTextField(
@@ -173,45 +286,58 @@ fun AddEditLinkSheet(
             OutlinedTextField(
                 value = previewImageUrl,
                 onValueChange = { previewImageUrl = it },
-                label = { Text("Custom Preview Image URL (optional)") },
+                label = { Text("Custom Image URL (optional)") },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth()
             )
 
-            ExposedDropdownMenuBox(
-                expanded = folderExpanded,
-                onExpandedChange = { folderExpanded = it }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                val folderName = folders.firstOrNull { it.id == selectedFolderId }?.name ?: "No Folder"
-                OutlinedTextField(
-                    value = folderName,
-                    onValueChange = {},
-                    readOnly = true,
-                    label = { Text("Folder") },
-                    trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = folderExpanded) },
-                    modifier = Modifier
-                        .menuAnchor(MenuAnchorType.PrimaryNotEditable)
-                        .fillMaxWidth()
-                )
-                ExposedDropdownMenu(
+                ExposedDropdownMenuBox(
                     expanded = folderExpanded,
-                    onDismissRequest = { folderExpanded = false }
+                    onExpandedChange = { folderExpanded = it },
+                    modifier = Modifier.weight(1f)
                 ) {
-                    DropdownMenuItem(
-                        text = { Text("No Folder") },
-                        onClick = {
-                            selectedFolderId = null
-                            folderExpanded = false
-                        }
+                    val folderName = folders.firstOrNull { it.id == selectedFolderId }?.name ?: "No Folder"
+                    OutlinedTextField(
+                        value = folderName,
+                        onValueChange = {},
+                        readOnly = true,
+                        label = { Text("Folder") },
+                        trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = folderExpanded) },
+                        modifier = Modifier
+                            .menuAnchor(MenuAnchorType.PrimaryNotEditable)
+                            .fillMaxWidth()
                     )
-                    folders.forEach { folder ->
+                    ExposedDropdownMenu(
+                        expanded = folderExpanded,
+                        onDismissRequest = { folderExpanded = false }
+                    ) {
                         DropdownMenuItem(
-                            text = { Text(folder.name) },
+                            text = { Text("No Folder") },
                             onClick = {
-                                selectedFolderId = folder.id
+                                selectedFolderId = null
                                 folderExpanded = false
                             }
                         )
+                        folders.forEach { folder ->
+                            DropdownMenuItem(
+                                text = { Text(folder.name) },
+                                onClick = {
+                                    selectedFolderId = folder.id
+                                    folderExpanded = false
+                                }
+                            )
+                        }
+                    }
+                }
+
+                if (onCreateFolderInline != null) {
+                    IconButton(onClick = { showNewFolderDialog = true }) {
+                        Icon(Icons.Rounded.CreateNewFolder, contentDescription = "New Folder")
                     }
                 }
             }
@@ -292,9 +418,45 @@ fun AddEditLinkSheet(
                         onDismiss()
                     }
                 ) {
-                    Text(if (editingLink == null) "Save" else "Update")
+                    Text(if (editingLink == null) "Save Link" else "Update Link")
                 }
             }
         }
+    }
+
+    if (showNewFolderDialog && onCreateFolderInline != null) {
+        var folderNameDraft by remember { mutableStateOf("") }
+        AlertDialog(
+            onDismissRequest = { showNewFolderDialog = false },
+            containerColor = surfaces.cardContainer,
+            shape = RoundedCornerShape(28.dp),
+            title = { Text("New Folder") },
+            text = {
+                OutlinedTextField(
+                    value = folderNameDraft,
+                    onValueChange = { folderNameDraft = it },
+                    label = { Text("Folder name") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            },
+            confirmButton = {
+                Button(
+                    enabled = folderNameDraft.isNotBlank(),
+                    onClick = {
+                        scope.launch {
+                            val newId = onCreateFolderInline(folderNameDraft)
+                            if (newId != null) selectedFolderId = newId
+                            showNewFolderDialog = false
+                        }
+                    }
+                ) {
+                    Text("Create")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showNewFolderDialog = false }) { Text("Cancel") }
+            }
+        )
     }
 }

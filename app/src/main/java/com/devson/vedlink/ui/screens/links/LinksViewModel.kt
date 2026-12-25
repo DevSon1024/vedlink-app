@@ -1,4 +1,4 @@
-package com.devson.vedlink.ui.viewmodel
+package com.devson.vedlink.ui.screens.links
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -18,6 +18,7 @@ import com.devson.vedlink.data.repository.TagRepository
 import com.devson.vedlink.ui.components.LinkCardDisplayOptions
 import com.devson.vedlink.ui.components.LinkUiItem
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -34,6 +35,7 @@ sealed interface LinkFilter {
     data object All : LinkFilter
     data object Favorites : LinkFilter
     data object Unread : LinkFilter
+    data object Uncategorized : LinkFilter
     data class ByTag(val tagId: Long, val tagName: String) : LinkFilter
 }
 
@@ -86,43 +88,69 @@ class LinksViewModel @Inject constructor(
         Quad(layout, cols, sort, display)
     }
 
-    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
-    private val filteredLinksFlow = combine(searchQuery, activeFilter) { query, filter ->
-        query.trim() to filter
-    }.flatMapLatest { (query, filter) ->
-        when {
-            query.isNotBlank() -> linkRepository.searchLinks(query)
-            filter is LinkFilter.Favorites -> linkRepository.getFavoriteLinks()
-            filter is LinkFilter.ByTag -> linkRepository.getLinksByTag(filter.tagId)
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private val baseLinksFlow = activeFilter.flatMapLatest { filter ->
+        when (filter) {
+            is LinkFilter.Favorites -> linkRepository.getFavoriteLinks()
+            is LinkFilter.ByTag -> linkRepository.getLinksByTag(filter.tagId)
+            is LinkFilter.Uncategorized -> linkRepository.getLinksByFolder(null)
             else -> linkRepository.getAllLinks()
         }
     }
 
-    val uiState: StateFlow<LinksUiState> = combine(
-        filteredLinksFlow,
-        folderRepository.getAllFolders(),
+    private val tagsMappingFlow = combine(
         tagRepository.getAllTags(),
+        tagRepository.getAllLinkTagCrossRefs()
+    ) { tags, crossRefs ->
+        val tagNameById = tags.associate { it.id to it.name }
+        val tagsByLinkId = crossRefs.groupBy(
+            keySelector = { it.linkId },
+            valueTransform = { tagNameById[it.tagId] }
+        ).mapValues { (_, list) -> list.filterNotNull() }
+        tags to tagsByLinkId
+    }
+
+    val uiState: StateFlow<LinksUiState> = combine(
+        baseLinksFlow,
+        folderRepository.getAllFolders(),
+        tagsMappingFlow,
         viewPrefsFlow,
         combine(searchQuery, activeFilter) { q, f -> q to f }
-    ) { entities, folders, tags, prefs, (query, filter) ->
+    ) { entities, folders, (tags, tagsByLinkId), prefs, (query, filter) ->
         val (layoutMode, gridColumns, sortOrder, displayOptions) = prefs
+        val trimmedQuery = query.trim()
 
-        val filtered = when (filter) {
+        val filteredByType = when (filter) {
             is LinkFilter.Unread -> entities.filter { !it.isRead }
             else -> entities
         }
 
-        val sorted = when (sortOrder) {
-            SortOrder.NEWEST -> filtered.sortedByDescending { it.createdAt }
-            SortOrder.OLDEST -> filtered.sortedBy { it.createdAt }
-            SortOrder.TITLE_AZ -> filtered.sortedBy { (it.title ?: it.url).lowercase() }
-            SortOrder.DOMAIN -> filtered.sortedBy { (it.domain ?: "").lowercase() }
+        val mapped = filteredByType.map { entity ->
+            entity.toUiItem(tagsByLinkId[entity.id].orEmpty())
         }
 
-        val items = sorted.map { it.toUiItem() }
+        val searched = if (trimmedQuery.isBlank()) {
+            mapped
+        } else {
+            mapped.filter { item ->
+                item.title.contains(trimmedQuery, ignoreCase = true) ||
+                    item.url.contains(trimmedQuery, ignoreCase = true) ||
+                    item.domain.contains(trimmedQuery, ignoreCase = true) ||
+                    item.description.orEmpty().contains(trimmedQuery, ignoreCase = true) ||
+                    item.personalNote.orEmpty().contains(trimmedQuery, ignoreCase = true) ||
+                    item.tags.any { it.contains(trimmedQuery, ignoreCase = true) }
+            }
+        }
+
+        val sorted = when (sortOrder) {
+            SortOrder.NEWEST -> searched.sortedByDescending { it.createdAt }
+            SortOrder.OLDEST -> searched.sortedBy { it.createdAt }
+            SortOrder.TITLE_AZ -> searched.sortedBy { it.title.lowercase() }
+            SortOrder.DOMAIN -> searched.sortedBy { it.domain.lowercase() }
+        }
 
         LinksUiState(
-            links = items,
+            links = sorted,
             folders = folders,
             tags = tags,
             searchQuery = query,
@@ -146,6 +174,11 @@ class LinksViewModel @Inject constructor(
         activeFilter.value = filter
     }
 
+    fun clearFilters() {
+        searchQuery.value = ""
+        activeFilter.value = LinkFilter.All
+    }
+
     fun setLayoutMode(mode: LayoutMode) = viewModelScope.launch { appPreferences.setLinkLayoutMode(mode) }
     fun setGridColumns(cols: Int) = viewModelScope.launch { appPreferences.setLinkGridColumns(cols) }
     fun setSortOrder(order: SortOrder) = viewModelScope.launch { appPreferences.setLinkSortOrder(order) }
@@ -167,11 +200,27 @@ class LinksViewModel @Inject constructor(
     }
 
     fun addTagToLinks(ids: List<Long>, tagName: String) = viewModelScope.launch {
-        ids.forEach { linkId -> tagRepository.addTagToLink(linkId, tagName) }
+        val clean = tagName.trim()
+        if (clean.isBlank()) return@launch
+        ids.forEach { linkId -> tagRepository.addTagToLink(linkId, clean) }
     }
 
     fun deleteLinks(ids: List<Long>) = viewModelScope.launch {
         linkRepository.deleteLinksByIds(ids)
+    }
+
+    fun refreshMetadata(id: Long) = viewModelScope.launch {
+        linkRepository.refreshLinkMetadata(id, forceRefresh = true)
+    }
+
+    fun refreshMetadataMultiple(ids: List<Long>) = viewModelScope.launch {
+        ids.forEach { id -> linkRepository.refreshLinkMetadata(id, forceRefresh = true) }
+    }
+
+    suspend fun createFolderInline(name: String): Long? {
+        val clean = name.trim()
+        if (clean.isBlank()) return null
+        return folderRepository.insertFolder(FolderEntity(name = clean))
     }
 
     suspend fun fetchPreview(rawUrl: String): LinkMetadata? {
@@ -249,11 +298,7 @@ class LinksViewModel @Inject constructor(
         }
     }
 
-    fun refreshAllMissingMetadata() = viewModelScope.launch {
-        linkRepository.refreshAllMissingMetadata()
-    }
-
-    private fun LinkEntity.toUiItem(): LinkUiItem {
+    private fun LinkEntity.toUiItem(tagNames: List<String>): LinkUiItem {
         return LinkUiItem(
             id = id,
             url = url,
@@ -270,7 +315,8 @@ class LinksViewModel @Inject constructor(
             isRead = isRead,
             metadataStatus = metadataStatus,
             formattedDate = dateFormatter.format(Date(createdAt)),
-            createdAt = createdAt
+            createdAt = createdAt,
+            tags = tagNames
         )
     }
 

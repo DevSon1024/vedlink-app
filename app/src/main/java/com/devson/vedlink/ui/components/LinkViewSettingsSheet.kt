@@ -9,13 +9,20 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.GridView
+import androidx.compose.material.icons.filled.ViewAgenda
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import com.devson.vedlink.ui.theme.appSurfaces
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
@@ -28,6 +35,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.devson.vedlink.data.preferences.LayoutMode
 import com.devson.vedlink.data.preferences.SortOrder
+import com.devson.vedlink.ui.theme.appSurfaces
 import kotlin.math.roundToInt
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
@@ -54,8 +62,10 @@ fun LinkViewSettingsSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .navigationBarsPadding()
                 .padding(horizontal = 20.dp)
-                .padding(bottom = 28.dp),
+                .padding(bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             Text(text = "View Settings", style = MaterialTheme.typography.titleMedium)
@@ -63,15 +73,26 @@ fun LinkViewSettingsSheet(
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(text = "Layout", style = MaterialTheme.typography.labelMedium)
                 SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                    LayoutMode.entries.forEachIndexed { index, mode ->
+                    val options = listOf(
+                        Triple(LayoutMode.LIST, "List", Icons.Filled.ViewAgenda),
+                        Triple(LayoutMode.GRID, "Grid", Icons.Filled.GridView)
+                    )
+                    options.forEachIndexed { index, (mode, label, icon) ->
                         SegmentedButton(
                             selected = layoutMode == mode,
                             onClick = { onLayoutModeChange(mode) },
                             shape = SegmentedButtonDefaults.itemShape(
                                 index = index,
-                                count = LayoutMode.entries.size
+                                count = options.size
                             ),
-                            label = { Text(if (mode == LayoutMode.GRID) "Grid" else "List") }
+                            icon = {
+                                Icon(
+                                    imageVector = icon,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            },
+                            label = { Text(label) }
                         )
                     }
                 }
@@ -88,10 +109,18 @@ fun LinkViewSettingsSheet(
                     }
                     Slider(
                         value = gridColumns.toFloat(),
-                        onValueChange = { onGridColumnsChange(it.roundToInt().coerceIn(2, 3)) },
-                        valueRange = 2f..3f,
-                        steps = 0
+                        onValueChange = { onGridColumnsChange(it.roundToInt().coerceIn(2, 4)) },
+                        valueRange = 2f..4f,
+                        steps = 1
                     )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text("2", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("3", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("4", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
                 }
             }
 
@@ -119,8 +148,8 @@ fun LinkViewSettingsSheet(
                 Spacer(modifier = Modifier.height(4.dp))
                 ToggleRow("Favicon", displayOptions.showFavicon, onShowFaviconChange)
                 ToggleRow("URL", displayOptions.showUrl, onShowUrlChange)
-                ToggleRow("Date", displayOptions.showDate, onShowDateChange)
                 ToggleRow("Tags", displayOptions.showTags, onShowTagsChange)
+                ToggleRow("Date Saved", displayOptions.showDate, onShowDateChange)
             }
         }
     }

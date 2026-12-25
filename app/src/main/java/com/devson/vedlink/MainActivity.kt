@@ -44,11 +44,11 @@ import com.devson.vedlink.ui.components.AddEditLinkSheet
 import com.devson.vedlink.ui.components.CapsuleNavItem
 import com.devson.vedlink.ui.components.CapsuleNavigationBar
 import com.devson.vedlink.ui.components.rememberFloatingNavScrollBehavior
-import com.devson.vedlink.ui.presentation.navigation.NavGraph
-import com.devson.vedlink.ui.presentation.navigation.Screen
+import com.devson.vedlink.ui.navigation.NavGraph
+import com.devson.vedlink.ui.navigation.Screen
+import com.devson.vedlink.ui.screens.links.LinksViewModel
 import com.devson.vedlink.ui.theme.VedLinkTheme
 import com.devson.vedlink.ui.theme.appSurfaces
-import com.devson.vedlink.ui.viewmodel.LinksViewModel
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
 
@@ -180,6 +180,7 @@ class MainActivity : ComponentActivity() {
                             existingTags = linksUiState.tags,
                             onFetchPreview = linksViewModel::fetchPreview,
                             onSanitizeClipboard = linksViewModel::sanitizeUrl,
+                            onCreateFolderInline = linksViewModel::createFolderInline,
                             onSave = { url, title, desc, img, fav, folderId, note, tagNames ->
                                 linksViewModel.saveLink(
                                     editingId = null,

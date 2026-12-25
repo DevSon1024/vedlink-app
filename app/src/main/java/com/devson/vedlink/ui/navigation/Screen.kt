@@ -1,4 +1,4 @@
-package com.devson.vedlink.ui.presentation.navigation
+package com.devson.vedlink.ui.navigation
 
 import android.net.Uri
 

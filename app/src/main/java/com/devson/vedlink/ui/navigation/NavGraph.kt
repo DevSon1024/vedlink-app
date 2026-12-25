@@ -1,4 +1,4 @@
-package com.devson.vedlink.ui.presentation.navigation
+package com.devson.vedlink.ui.navigation
 
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
@@ -8,10 +8,10 @@ import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.navArgument
-import com.devson.vedlink.ui.presentation.screens.LinksScreen
 import com.devson.vedlink.ui.screens.collections.CollectionsScreen
 import com.devson.vedlink.ui.screens.collections.FolderDetailScreen
 import com.devson.vedlink.ui.screens.details.LinkDetailsPagerScreen
+import com.devson.vedlink.ui.screens.links.LinksScreen
 import com.devson.vedlink.ui.screens.notes.NoteEditorScreen
 import com.devson.vedlink.ui.screens.notes.NotesScreen
 import com.devson.vedlink.ui.screens.settings.AboutSettingsScreen

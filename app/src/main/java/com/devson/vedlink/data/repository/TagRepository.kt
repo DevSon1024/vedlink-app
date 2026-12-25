@@ -21,6 +21,8 @@ class TagRepository @Inject constructor(
 
     fun getTagsForLink(linkId: Long): Flow<List<TagEntity>> = tagDao.getTagsForLink(linkId)
 
+    fun getAllLinkTagCrossRefs(): Flow<List<LinkTagCrossRef>> = tagDao.getAllLinkTagCrossRefs()
+
     suspend fun getOrCreateTag(name: String): Long {
         val cleanName = name.trim()
         val existing = tagDao.getTagByName(cleanName)

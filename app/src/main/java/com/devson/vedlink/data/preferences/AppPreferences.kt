@@ -68,7 +68,7 @@ class AppPreferences @Inject constructor(
     }
 
     val linkGridColumns: Flow<Int> = context.appDataStore.data.map { prefs ->
-        (prefs[Keys.LINK_GRID_COLUMNS] ?: 2).coerceIn(2, 3)
+        (prefs[Keys.LINK_GRID_COLUMNS] ?: 2).coerceIn(2, 4)
     }
 
     val linkSortOrder: Flow<SortOrder> = context.appDataStore.data.map { prefs ->
@@ -114,7 +114,7 @@ class AppPreferences @Inject constructor(
     }
 
     suspend fun setLinkGridColumns(columns: Int) {
-        context.appDataStore.edit { it[Keys.LINK_GRID_COLUMNS] = columns.coerceIn(2, 3) }
+        context.appDataStore.edit { it[Keys.LINK_GRID_COLUMNS] = columns.coerceIn(2, 4) }
     }
 
     suspend fun setLinkSortOrder(order: SortOrder) {

@@ -34,6 +34,9 @@ interface TagDao {
     )
     fun getTagsForLink(linkId: Long): Flow<List<TagEntity>>
 
+    @Query("SELECT * FROM link_tag_cross_ref")
+    fun getAllLinkTagCrossRefs(): Flow<List<LinkTagCrossRef>>
+
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insertTag(tag: TagEntity): Long
 
