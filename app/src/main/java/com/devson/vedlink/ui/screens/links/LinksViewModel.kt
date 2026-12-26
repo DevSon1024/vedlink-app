@@ -8,6 +8,7 @@ import com.devson.vedlink.data.local.entity.MetadataStatus
 import com.devson.vedlink.data.local.entity.TagEntity
 import com.devson.vedlink.data.network.LinkMetadata
 import com.devson.vedlink.data.network.LinkMetadataFetcher
+import com.devson.vedlink.data.network.SmartProviderResolver
 import com.devson.vedlink.data.network.UrlSanitizer
 import com.devson.vedlink.data.preferences.AppPreferences
 import com.devson.vedlink.data.preferences.LayoutMode
@@ -58,6 +59,7 @@ class LinksViewModel @Inject constructor(
     private val tagRepository: TagRepository,
     private val appPreferences: AppPreferences,
     private val metadataFetcher: LinkMetadataFetcher,
+    private val smartProviderResolver: SmartProviderResolver,
     private val urlSanitizer: UrlSanitizer
 ) : ViewModel() {
 
@@ -299,6 +301,10 @@ class LinksViewModel @Inject constructor(
     }
 
     private fun LinkEntity.toUiItem(tagNames: List<String>): LinkUiItem {
+        val cleanDomain = domain?.takeIf { it.isNotBlank() } ?: "web"
+        val resolvedFavicon = smartProviderResolver.getFaviconOverride(cleanDomain)
+            ?: faviconUrl?.takeIf { it.isNotBlank() && !it.contains("static.cdninstagram.com") }
+            ?: cleanDomain.takeIf { it != "web" }?.let { "https://www.google.com/s2/favicons?domain=$it&sz=128" }
         return LinkUiItem(
             id = id,
             url = url,
@@ -306,9 +312,9 @@ class LinksViewModel @Inject constructor(
             normalizedUrl = normalizedUrl,
             title = title?.takeIf { it.isNotBlank() } ?: domain ?: url,
             description = description,
-            domain = domain?.takeIf { it.isNotBlank() } ?: "web",
+            domain = cleanDomain,
             previewImageUrl = previewImageUrl,
-            faviconUrl = faviconUrl,
+            faviconUrl = resolvedFavicon,
             personalNote = personalNote,
             folderId = folderId,
             isFavorite = isFavorite,

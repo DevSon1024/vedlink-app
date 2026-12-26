@@ -43,6 +43,8 @@ import com.devson.vedlink.data.preferences.ThemeMode
 import com.devson.vedlink.ui.components.AddEditLinkSheet
 import com.devson.vedlink.ui.components.CapsuleNavItem
 import com.devson.vedlink.ui.components.CapsuleNavigationBar
+import com.devson.vedlink.ui.components.CapsuleSelectionBar
+import com.devson.vedlink.ui.components.SelectionBarState
 import com.devson.vedlink.ui.components.rememberFloatingNavScrollBehavior
 import com.devson.vedlink.ui.navigation.NavGraph
 import com.devson.vedlink.ui.navigation.Screen
@@ -114,8 +116,10 @@ class MainActivity : ComponentActivity() {
                 )
 
                 val navScrollBehavior = rememberFloatingNavScrollBehavior(enabled = false)
+                var selectionBarState by remember { mutableStateOf(SelectionBarState()) }
                 LaunchedEffect(currentRoute) {
                     navScrollBehavior.expand()
+                    selectionBarState = SelectionBarState()
                 }
 
                 val backdropLayer = rememberGraphicsLayer()
@@ -135,7 +139,7 @@ class MainActivity : ComponentActivity() {
                         modifier = Modifier
                             .fillMaxSize()
                             .then(
-                                if (showBottomBar && liquidGlassNavBar) {
+                                if ((showBottomBar || selectionBarState.isSelectionMode) && liquidGlassNavBar) {
                                     Modifier.drawWithContent {
                                         backdropLayer.record {
                                             this@drawWithContent.drawContent()
@@ -147,13 +151,16 @@ class MainActivity : ComponentActivity() {
                                 }
                             )
                     ) {
-                        NavGraph(navController = navController)
+                        NavGraph(
+                            navController = navController,
+                            onUpdateSelectionBar = { selectionBarState = it }
+                        )
                     }
 
                     CapsuleNavigationBar(
                         items = navItems,
                         currentRoute = currentRoute,
-                        visible = showBottomBar,
+                        visible = showBottomBar && !selectionBarState.isSelectionMode,
                         liquidGlassEnabled = liquidGlassNavBar,
                         backdropLayer = if (liquidGlassNavBar) backdropLayer else null,
                         containerOffsetInRoot = containerOffsetInRoot,
@@ -168,6 +175,14 @@ class MainActivity : ComponentActivity() {
                             }
                         },
                         onCenterActionClick = { showQuickAddLinkSheet = true },
+                        modifier = Modifier.align(Alignment.BottomCenter)
+                    )
+
+                    CapsuleSelectionBar(
+                        state = selectionBarState,
+                        liquidGlassEnabled = liquidGlassNavBar,
+                        backdropLayer = if (liquidGlassNavBar) backdropLayer else null,
+                        containerOffsetInRoot = containerOffsetInRoot,
                         modifier = Modifier.align(Alignment.BottomCenter)
                     )
 

@@ -53,6 +53,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
+import coil.size.Precision
+import coil.size.Scale
 import com.devson.vedlink.ui.theme.appSurfaces
 
 @Immutable
@@ -112,6 +114,7 @@ fun LinkGridCard(
     }
 
     var previewFailed by remember(item.previewImageUrl) { mutableStateOf(false) }
+    var faviconFailed by remember(item.faviconUrl) { mutableStateOf(false) }
     var showMenu by remember { mutableStateOf(false) }
 
     val previewRequest = remember(item.previewImageUrl) {
@@ -119,6 +122,8 @@ fun LinkGridCard(
             ImageRequest.Builder(context)
                 .data(url)
                 .size(360, 202)
+                .scale(Scale.FILL)
+                .precision(Precision.INEXACT)
                 .crossfade(false)
                 .build()
         }
@@ -129,6 +134,7 @@ fun LinkGridCard(
             ImageRequest.Builder(context)
                 .data(url)
                 .size(48, 48)
+                .precision(Precision.INEXACT)
                 .crossfade(false)
                 .build()
         }
@@ -152,7 +158,6 @@ fun LinkGridCard(
         border = border,
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
             .combinedClickable(onClick = onClick, onLongClick = onLongClick)
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
@@ -176,11 +181,12 @@ fun LinkGridCard(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
-                        if (faviconRequest != null) {
+                        if (faviconRequest != null && !faviconFailed) {
                             AsyncImage(
                                 model = faviconRequest,
                                 contentDescription = item.domain,
                                 contentScale = ContentScale.Fit,
+                                onError = { faviconFailed = true },
                                 modifier = Modifier
                                     .size(32.dp)
                                     .clip(RoundedCornerShape(8.dp))
@@ -290,11 +296,12 @@ fun LinkGridCard(
                         .height(22.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    if (displayOptions.showFavicon && faviconRequest != null) {
+                    if (displayOptions.showFavicon && faviconRequest != null && !faviconFailed) {
                         AsyncImage(
                             model = faviconRequest,
                             contentDescription = null,
                             contentScale = ContentScale.Fit,
+                            onError = { faviconFailed = true },
                             modifier = Modifier
                                 .size(14.dp)
                                 .clip(RoundedCornerShape(3.dp))
@@ -332,17 +339,19 @@ fun LinkGridCard(
                                 modifier = Modifier.size(16.dp)
                             )
                         }
-                        LinkQuickActionsMenu(
-                            expanded = showMenu,
-                            onDismiss = { showMenu = false },
-                            onOpen = onOpenClick,
-                            onCopy = onCopyClick,
-                            onEdit = onEditClick,
-                            onRefreshMetadata = onRefreshMetadataClick,
-                            onMoveToFolder = onMoveToFolderClick,
-                            onShare = onShareClick,
-                            onDelete = onDeleteClick
-                        )
+                        if (showMenu) {
+                            LinkQuickActionsMenu(
+                                expanded = true,
+                                onDismiss = { showMenu = false },
+                                onOpen = onOpenClick,
+                                onCopy = onCopyClick,
+                                onEdit = onEditClick,
+                                onRefreshMetadata = onRefreshMetadataClick,
+                                onMoveToFolder = onMoveToFolderClick,
+                                onShare = onShareClick,
+                                onDelete = onDeleteClick
+                            )
+                        }
                     }
                 }
             }
@@ -377,6 +386,7 @@ fun LinkListCard(
     }
 
     var previewFailed by remember(item.previewImageUrl) { mutableStateOf(false) }
+    var faviconFailed by remember(item.faviconUrl) { mutableStateOf(false) }
     var showMenu by remember { mutableStateOf(false) }
 
     val thumbRequest = remember(item.previewImageUrl) {
@@ -384,6 +394,8 @@ fun LinkListCard(
             ImageRequest.Builder(context)
                 .data(url)
                 .size(152, 152)
+                .scale(Scale.FILL)
+                .precision(Precision.INEXACT)
                 .crossfade(false)
                 .build()
         }
@@ -394,6 +406,7 @@ fun LinkListCard(
             ImageRequest.Builder(context)
                 .data(url)
                 .size(48, 48)
+                .precision(Precision.INEXACT)
                 .crossfade(false)
                 .build()
         }
@@ -405,7 +418,6 @@ fun LinkListCard(
         border = border,
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
             .combinedClickable(onClick = onClick, onLongClick = onLongClick)
     ) {
         Row(
@@ -429,11 +441,12 @@ fun LinkListCard(
                         onError = { previewFailed = true },
                         modifier = Modifier.fillMaxSize()
                     )
-                } else if (faviconRequest != null) {
+                } else if (faviconRequest != null && !faviconFailed) {
                     AsyncImage(
                         model = faviconRequest,
                         contentDescription = item.domain,
                         contentScale = ContentScale.Fit,
+                        onError = { faviconFailed = true },
                         modifier = Modifier
                             .size(28.dp)
                             .clip(RoundedCornerShape(6.dp))
@@ -492,11 +505,12 @@ fun LinkListCard(
                 }
 
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (displayOptions.showFavicon && faviconRequest != null) {
+                    if (displayOptions.showFavicon && faviconRequest != null && !faviconFailed) {
                         AsyncImage(
                             model = faviconRequest,
                             contentDescription = null,
                             contentScale = ContentScale.Fit,
+                            onError = { faviconFailed = true },
                             modifier = Modifier
                                 .size(14.dp)
                                 .clip(RoundedCornerShape(3.dp))
@@ -547,17 +561,19 @@ fun LinkListCard(
                         modifier = Modifier.size(20.dp)
                     )
                 }
-                LinkQuickActionsMenu(
-                    expanded = showMenu,
-                    onDismiss = { showMenu = false },
-                    onOpen = onOpenClick,
-                    onCopy = onCopyClick,
-                    onEdit = onEditClick,
-                    onRefreshMetadata = onRefreshMetadataClick,
-                    onMoveToFolder = onMoveToFolderClick,
-                    onShare = onShareClick,
-                    onDelete = onDeleteClick
-                )
+                if (showMenu) {
+                    LinkQuickActionsMenu(
+                        expanded = true,
+                        onDismiss = { showMenu = false },
+                        onOpen = onOpenClick,
+                        onCopy = onCopyClick,
+                        onEdit = onEditClick,
+                        onRefreshMetadata = onRefreshMetadataClick,
+                        onMoveToFolder = onMoveToFolderClick,
+                        onShare = onShareClick,
+                        onDelete = onDeleteClick
+                    )
+                }
             }
         }
     }

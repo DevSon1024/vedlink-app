@@ -8,6 +8,7 @@ import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.navArgument
+import com.devson.vedlink.ui.components.SelectionBarState
 import com.devson.vedlink.ui.screens.collections.CollectionsScreen
 import com.devson.vedlink.ui.screens.collections.FolderDetailScreen
 import com.devson.vedlink.ui.screens.details.LinkDetailsPagerScreen
@@ -15,12 +16,18 @@ import com.devson.vedlink.ui.screens.links.LinksScreen
 import com.devson.vedlink.ui.screens.notes.NoteEditorScreen
 import com.devson.vedlink.ui.screens.notes.NotesScreen
 import com.devson.vedlink.ui.screens.settings.AboutSettingsScreen
+import com.devson.vedlink.ui.screens.settings.AppInfoScreen
 import com.devson.vedlink.ui.screens.settings.AppearanceSettingsScreen
 import com.devson.vedlink.ui.screens.settings.DataBackupSettingsScreen
+import com.devson.vedlink.ui.screens.settings.OpenSourceLicensesScreen
+import com.devson.vedlink.ui.screens.settings.PrivacyPolicyScreen
 import com.devson.vedlink.ui.screens.settings.SettingsScreen
 
 @Composable
-fun NavGraph(navController: NavHostController) {
+fun NavGraph(
+    navController: NavHostController,
+    onUpdateSelectionBar: (SelectionBarState) -> Unit = {}
+) {
     NavHost(
         navController = navController,
         startDestination = Screen.Links.route,
@@ -33,7 +40,8 @@ fun NavGraph(navController: NavHostController) {
             LinksScreen(
                 onLinkClick = { linkId ->
                     navController.navigate(Screen.LinkDetails.createRoute(linkId))
-                }
+                },
+                onUpdateSelectionBar = onUpdateSelectionBar
             )
         }
 
@@ -76,7 +84,24 @@ fun NavGraph(navController: NavHostController) {
         }
 
         composable(Screen.AboutSettings.route) {
-            AboutSettingsScreen(onNavigateBack = { navController.popBackStack() })
+            AboutSettingsScreen(
+                onNavigateBack = { navController.popBackStack() },
+                onOpenPrivacyPolicy = { navController.navigate(Screen.PrivacyPolicy.route) },
+                onOpenLicenses = { navController.navigate(Screen.OpenSourceLicenses.route) },
+                onOpenAppInfo = { navController.navigate(Screen.AppInfo.route) }
+            )
+        }
+
+        composable(Screen.PrivacyPolicy.route) {
+            PrivacyPolicyScreen(onNavigateBack = { navController.popBackStack() })
+        }
+
+        composable(Screen.OpenSourceLicenses.route) {
+            OpenSourceLicensesScreen(onNavigateBack = { navController.popBackStack() })
+        }
+
+        composable(Screen.AppInfo.route) {
+            AppInfoScreen(onNavigateBack = { navController.popBackStack() })
         }
 
         composable(
@@ -110,7 +135,8 @@ fun NavGraph(navController: NavHostController) {
                 onNavigateBack = { navController.popBackStack() },
                 onLinkClick = { linkId ->
                     navController.navigate(Screen.LinkDetails.createRoute(linkId))
-                }
+                },
+                onUpdateSelectionBar = onUpdateSelectionBar
             )
         }
 

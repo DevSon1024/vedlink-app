@@ -48,6 +48,7 @@ data class FolderUiItem(
 @Immutable
 data class DomainFolderUiItem(
     val domain: String,
+    val displayName: String,
     val faviconUrl: String,
     val linkCount: Int
 )
@@ -98,10 +99,13 @@ class CollectionsViewModel @Inject constructor(
             .sortedByDescending { it.value.size }
             .map { (domain, domainLinks) ->
                 val favicon = smartProviderResolver.getFaviconOverride(domain)
-                    ?: domainLinks.firstNotNullOfOrNull { it.faviconUrl }
+                    ?: domainLinks.firstNotNullOfOrNull { link ->
+                        link.faviconUrl?.takeIf { it.isNotBlank() && !it.contains("static.cdninstagram.com") }
+                    }
                     ?: "https://www.google.com/s2/favicons?domain=$domain&sz=128"
                 DomainFolderUiItem(
                     domain = domain,
+                    displayName = formatDomainDisplayName(domain),
                     faviconUrl = favicon,
                     linkCount = domainLinks.size
                 )
@@ -203,6 +207,10 @@ class CollectionsViewModel @Inject constructor(
         linkRepository.deleteLinkById(id)
     }
 
+    fun moveToFolder(ids: List<Long>, folderId: Long?) = viewModelScope.launch {
+        linkRepository.moveToFolder(ids, folderId)
+    }
+
     suspend fun fetchPreview(rawUrl: String): LinkMetadata? {
         val clean = urlSanitizer.sanitize(rawUrl) ?: return null
         return runCatching { metadataFetcher.fetch(clean) }.getOrNull()
@@ -253,22 +261,63 @@ class CollectionsViewModel @Inject constructor(
         }
     }
 
-    private fun LinkEntity.toUiItem(): LinkUiItem = LinkUiItem(
-        id = id,
-        url = url,
-        originalUrl = originalUrl,
-        normalizedUrl = normalizedUrl,
-        title = title?.takeIf { it.isNotBlank() } ?: domain ?: url,
-        description = description,
-        domain = domain?.takeIf { it.isNotBlank() } ?: "web",
-        previewImageUrl = previewImageUrl,
-        faviconUrl = faviconUrl,
-        personalNote = personalNote,
-        folderId = folderId,
-        isFavorite = isFavorite,
-        isRead = isRead,
-        metadataStatus = metadataStatus,
-        formattedDate = dateFormatter.format(Date(createdAt)),
-        createdAt = createdAt
-    )
+    private fun LinkEntity.toUiItem(): LinkUiItem {
+        val cleanDomain = domain?.takeIf { it.isNotBlank() } ?: "web"
+        val resolvedFavicon = smartProviderResolver.getFaviconOverride(cleanDomain)
+            ?: faviconUrl?.takeIf { it.isNotBlank() && !it.contains("static.cdninstagram.com") }
+            ?: cleanDomain.takeIf { it != "web" }?.let { "https://www.google.com/s2/favicons?domain=$it&sz=128" }
+        return LinkUiItem(
+            id = id,
+            url = url,
+            originalUrl = originalUrl,
+            normalizedUrl = normalizedUrl,
+            title = title?.takeIf { it.isNotBlank() } ?: domain ?: url,
+            description = description,
+            domain = cleanDomain,
+            previewImageUrl = previewImageUrl,
+            faviconUrl = resolvedFavicon,
+            personalNote = personalNote,
+            folderId = folderId,
+            isFavorite = isFavorite,
+            isRead = isRead,
+            metadataStatus = metadataStatus,
+            formattedDate = dateFormatter.format(Date(createdAt)),
+            createdAt = createdAt
+        )
+    }
+}
+
+fun formatDomainDisplayName(rawDomain: String): String {
+    val clean = rawDomain.trim()
+        .lowercase()
+        .removePrefix("https://")
+        .removePrefix("http://")
+        .removePrefix("www.")
+        .removePrefix("m.")
+        .substringBefore("/")
+    if (clean.isBlank()) return rawDomain
+
+    return when {
+        clean == "instagram.com" || clean.endsWith(".instagram.com") || clean == "instagr.am" -> "Instagram"
+        clean == "youtube.com" || clean.endsWith(".youtube.com") || clean == "youtu.be" -> "YouTube"
+        clean == "x.com" || clean == "twitter.com" || clean.endsWith(".twitter.com") -> "X"
+        clean == "github.com" || clean.endsWith(".github.com") -> "GitHub"
+        clean == "reddit.com" || clean.endsWith(".reddit.com") || clean == "redd.it" -> "Reddit"
+        clean == "linkedin.com" || clean.endsWith(".linkedin.com") -> "LinkedIn"
+        clean == "facebook.com" || clean.endsWith(".facebook.com") || clean == "fb.com" -> "Facebook"
+        clean == "tiktok.com" || clean.endsWith(".tiktok.com") -> "TikTok"
+        clean == "threads.net" || clean.endsWith(".threads.net") -> "Threads"
+        clean == "medium.com" || clean.endsWith(".medium.com") -> "Medium"
+        clean == "wikipedia.org" || clean.endsWith(".wikipedia.org") -> "Wikipedia"
+        clean == "stackoverflow.com" -> "Stack Overflow"
+        else -> {
+            val parts = clean.split(".").filter { it.isNotBlank() }
+            val core = when {
+                parts.size >= 3 && parts[parts.size - 2].length <= 3 -> parts[parts.size - 3]
+                parts.size >= 2 -> parts[parts.size - 2]
+                else -> parts.firstOrNull().orEmpty()
+            }
+            core.replaceFirstChar { it.uppercase() }.ifBlank { clean }
+        }
+    }
 }

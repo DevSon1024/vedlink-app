@@ -11,6 +11,9 @@ sealed class Screen(val route: String) {
     data object AppearanceSettings : Screen("settings/appearance")
     data object DataBackupSettings : Screen("settings/data")
     data object AboutSettings : Screen("settings/about")
+    data object PrivacyPolicy : Screen("settings/about/privacy")
+    data object OpenSourceLicenses : Screen("settings/about/licenses")
+    data object AppInfo : Screen("settings/about/info")
 
     data object LinkDetails : Screen("link_details/{linkId}") {
         fun createRoute(linkId: Long) = "link_details/$linkId"

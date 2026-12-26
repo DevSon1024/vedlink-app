@@ -204,7 +204,7 @@ fun CollectionsScreen(
                         ) {
                             items(uiState.domainFolders, key = { it.domain }) { item ->
                                 FolderSquareCard(
-                                    title = item.domain,
+                                    title = item.displayName,
                                     count = item.linkCount,
                                     gridColumns = uiState.gridColumns,
                                     colorHex = null,
@@ -224,7 +224,7 @@ fun CollectionsScreen(
                         ) {
                             items(uiState.domainFolders, key = { it.domain }) { item ->
                                 FolderListRow(
-                                    title = item.domain,
+                                    title = item.displayName,
                                     count = item.linkCount,
                                     colorHex = null,
                                     faviconUrl = item.faviconUrl,

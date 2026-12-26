@@ -15,7 +15,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Code
-import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.PrivacyTip
 import androidx.compose.material.icons.rounded.Verified
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -35,7 +36,10 @@ import com.devson.vedlink.ui.components.ExpressiveSegmentedRow
 
 @Composable
 fun AboutSettingsScreen(
-    onNavigateBack: () -> Unit
+    onNavigateBack: () -> Unit,
+    onOpenPrivacyPolicy: () -> Unit,
+    onOpenLicenses: () -> Unit,
+    onOpenAppInfo: () -> Unit
 ) {
     val context = LocalContext.current
 
@@ -67,7 +71,7 @@ fun AboutSettingsScreen(
                     )
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
-                        text = "Version ${BuildConfig.VERSION_NAME}",
+                        text = "Version ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
                         style = MaterialTheme.typography.labelLarge,
                         color = MaterialTheme.colorScheme.primary
                     )
@@ -80,19 +84,34 @@ fun AboutSettingsScreen(
                 }
             }
 
-            ExpressiveSectionHeader(title = "Privacy & Architecture")
+            ExpressiveSectionHeader(title = "Privacy & Legal")
             ExpressiveSegmentedGroup {
                 ExpressiveSegmentedRow(
-                    title = "100% Local Storage",
-                    subtitle = "No accounts, no cloud sync, no analytics tracking",
-                    icon = Icons.Rounded.Lock,
+                    title = "Privacy Policy",
+                    subtitle = "100% local storage, zero tracking or telemetry",
+                    icon = Icons.Rounded.PrivacyTip,
                     iconContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                    iconTint = MaterialTheme.colorScheme.onPrimaryContainer
+                    iconTint = MaterialTheme.colorScheme.onPrimaryContainer,
+                    showChevron = true,
+                    onClick = onOpenPrivacyPolicy
+                )
+            }
+
+            ExpressiveSectionHeader(title = "Open Source & Details")
+            ExpressiveSegmentedGroup {
+                ExpressiveSegmentedRow(
+                    title = "Open Source Licenses",
+                    subtitle = "Jetpack, Compose, Room, Hilt, OkHttp, Coil, Jsoup, ZXing",
+                    icon = Icons.Rounded.Verified,
+                    showChevron = true,
+                    onClick = onOpenLicenses
                 )
                 ExpressiveSegmentedRow(
-                    title = "Open Source Stack",
-                    subtitle = "Kotlin, Jetpack Compose, Material 3, Room, Hilt, Coil, OkHttp, Jsoup, ZXing",
-                    icon = Icons.Rounded.Verified
+                    title = "App Info & Build",
+                    subtitle = "Package, SDK, database version, and architecture",
+                    icon = Icons.Rounded.Info,
+                    showChevron = true,
+                    onClick = onOpenAppInfo
                 )
                 ExpressiveSegmentedRow(
                     title = "Source Code on GitHub",

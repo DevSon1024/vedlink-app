@@ -30,8 +30,6 @@ class SmartProviderResolver @Inject constructor(
 ) {
     companion object {
         private const val TAG = "VedLinkMeta"
-        private const val INSTAGRAM_FAVICON =
-            "https://static.cdninstagram.com/rsrc.php/v3/yI/r/VsNE-OHk_8a.png"
     }
 
     /**
@@ -42,11 +40,19 @@ class SmartProviderResolver @Inject constructor(
         val d = domain?.lowercase() ?: return null
         return when {
             d == "instagram.com" || d.endsWith(".instagram.com") || d == "instagr.am" ->
-                INSTAGRAM_FAVICON
+                "https://www.google.com/s2/favicons?domain=instagram.com&sz=128"
             d == "twitter.com" || d.endsWith(".twitter.com") || d == "x.com" || d.endsWith(".x.com") ->
                 "https://www.google.com/s2/favicons?domain=x.com&sz=128"
             d == "reddit.com" || d.endsWith(".reddit.com") || d == "redd.it" ->
                 "https://www.google.com/s2/favicons?domain=reddit.com&sz=128"
+            d == "facebook.com" || d.endsWith(".facebook.com") || d == "fb.com" ->
+                "https://www.google.com/s2/favicons?domain=facebook.com&sz=128"
+            d == "tiktok.com" || d.endsWith(".tiktok.com") ->
+                "https://www.google.com/s2/favicons?domain=tiktok.com&sz=128"
+            d == "linkedin.com" || d.endsWith(".linkedin.com") ->
+                "https://www.google.com/s2/favicons?domain=linkedin.com&sz=128"
+            d == "threads.net" || d.endsWith(".threads.net") ->
+                "https://www.google.com/s2/favicons?domain=threads.net&sz=128"
             else -> null
         }
     }
