@@ -1,57 +1,51 @@
 package com.devson.vedlink.data.worker
 
 import android.content.Context
-import androidx.work.*
+import androidx.work.BackoffPolicy
+import androidx.work.Constraints
+import androidx.work.Data
+import androidx.work.ExistingWorkPolicy
+import androidx.work.NetworkType
+import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.WorkManager
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 import javax.inject.Singleton
 
 @Singleton
-open class WorkManagerHelper @Inject constructor(
-    @ApplicationContext private val context: Context?
+class WorkManagerHelper @Inject constructor(
+    @ApplicationContext private val context: Context
 ) {
-    private val workManager: WorkManager? by lazy {
-        try {
-            context?.let { WorkManager.getInstance(it) }
-        } catch (e: Exception) {
-            null
-        }
+    private val workManager: WorkManager by lazy {
+        WorkManager.getInstance(context)
     }
 
-    /**
-     * Enqueues a metadata fetch worker for the given URL and link ID.
-     */
-    open fun enqueueMetadataFetch(url: String, linkId: Int, isForcedRefresh: Boolean = false) {
-        val wm = workManager ?: return
+    fun enqueueMetadataFetch(linkId: Long, url: String, forceRefresh: Boolean = false) {
         val inputData = Data.Builder()
+            .putLong(MetadataFetchWorker.KEY_LINK_ID, linkId)
             .putString(MetadataFetchWorker.KEY_URL, url)
-            .putInt(MetadataFetchWorker.KEY_LINK_ID, linkId)
-            .putBoolean(MetadataFetchWorker.KEY_IS_FORCED_REFRESH, isForcedRefresh)
+            .putBoolean(MetadataFetchWorker.KEY_FORCE_REFRESH, forceRefresh)
             .build()
 
-        val workRequest = OneTimeWorkRequestBuilder<MetadataFetchWorker>()
+        val request = OneTimeWorkRequestBuilder<MetadataFetchWorker>()
             .setInputData(inputData)
             .setConstraints(
                 Constraints.Builder()
                     .setRequiredNetworkType(NetworkType.CONNECTED)
                     .build()
             )
-            .setBackoffCriteria(
-                BackoffPolicy.EXPONENTIAL,
-                10,
-                TimeUnit.SECONDS
-            )
+            .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 10, TimeUnit.SECONDS)
             .build()
 
-        wm.enqueueUniqueWork(
+        workManager.enqueueUniqueWork(
             "${MetadataFetchWorker.WORK_NAME}_$linkId",
             ExistingWorkPolicy.REPLACE,
-            workRequest
+            request
         )
     }
 
-    open fun cancelMetadataFetch(linkId: Int) {
-        workManager?.cancelUniqueWork("${MetadataFetchWorker.WORK_NAME}_$linkId")
+    fun cancelMetadataFetch(linkId: Long) {
+        workManager.cancelUniqueWork("${MetadataFetchWorker.WORK_NAME}_$linkId")
     }
 }

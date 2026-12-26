@@ -4,46 +4,37 @@ import androidx.room.Entity
 import androidx.room.Index
 import androidx.room.PrimaryKey
 
+enum class MetadataStatus {
+    PENDING,
+    LOADED,
+    FAILED
+}
+
 @Entity(
     tableName = "links",
     indices = [
-        Index(value = ["url"], unique = true),
-        Index(value = ["canonicalUrl"], unique = true),
-        Index(value = ["folderId"])
+        Index(value = ["normalizedUrl"], unique = true),
+        Index(value = ["folderId"]),
+        Index(value = ["domain"]),
+        Index(value = ["createdAt"]),
+        Index(value = ["isFavorite"])
     ]
 )
 data class LinkEntity(
-    @PrimaryKey(autoGenerate = true) val id: Int = 0,
+    @PrimaryKey(autoGenerate = true) val id: Long = 0L,
     val url: String,
-    val canonicalUrl: String,
-    val title: String?,
-    val description: String?,
-    val imageUrl: String?,
-    val faviconUrl: String?,
-    val domain: String?,
-    val provider: String,
-    val folderId: Int?,
-    val isFavorite: Boolean,
-    val isPinned: Boolean = false,
-    val isArchived: Boolean,
-    val isUnread: Boolean,
-    val notes: String?,
-    val isPinnedNotes: Boolean,
-    val notesUpdatedAt: Long?,
-    val metadataState: String,
-    val createdAt: Long,
-    val updatedAt: Long = System.currentTimeMillis(),
-    val lastUpdated: Long,
-    val eTag: String?,
-    val lastModified: String?,
-    val tags: String?, // Comma-separated
-    val noteTitle: String? = null,
-    val noteBodyMarkdown: String? = null,
-    val accentColorHex: Int? = null,
-    val readingTimeMinutes: Int? = null,
-    val lastHealthCheckAt: Long? = null,
-    val healthStatus: String = "UNCHECKED",
-    val healthStatusCode: Int? = null,
-    val cachedArticleContent: String? = null,
-    val cachedArticleAuthor: String? = null
+    val originalUrl: String,
+    val normalizedUrl: String,
+    val title: String? = null,
+    val description: String? = null,
+    val domain: String? = null,
+    val previewImageUrl: String? = null,
+    val faviconUrl: String? = null,
+    val personalNote: String? = null,
+    val folderId: Long? = null,
+    val isFavorite: Boolean = false,
+    val isRead: Boolean = false,
+    val metadataStatus: String = MetadataStatus.PENDING.name,
+    val createdAt: Long = System.currentTimeMillis(),
+    val updatedAt: Long = System.currentTimeMillis()
 )

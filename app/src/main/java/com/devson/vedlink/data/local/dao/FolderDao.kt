@@ -1,6 +1,10 @@
 package com.devson.vedlink.data.local.dao
 
-import androidx.room.*
+import androidx.room.Dao
+import androidx.room.Insert
+import androidx.room.OnConflictStrategy
+import androidx.room.Query
+import androidx.room.Update
 import com.devson.vedlink.data.local.entity.FolderEntity
 import kotlinx.coroutines.flow.Flow
 
@@ -10,30 +14,27 @@ interface FolderDao {
     @Query("SELECT * FROM folders ORDER BY name ASC")
     fun getAllFolders(): Flow<List<FolderEntity>>
 
-    @Query("SELECT * FROM folders WHERE id = :id")
-    suspend fun getFolderById(id: Int): FolderEntity?
+    @Query("SELECT * FROM folders WHERE id = :id LIMIT 1")
+    fun getFolderById(id: Long): Flow<FolderEntity?>
+
+    @Query("SELECT * FROM folders WHERE id = :id LIMIT 1")
+    suspend fun getFolderByIdSync(id: Long): FolderEntity?
 
     @Query("SELECT * FROM folders WHERE name LIKE '%' || :query || '%' ORDER BY name ASC")
     fun searchFolders(query: String): Flow<List<FolderEntity>>
 
-    @Query("SELECT * FROM folders WHERE parentId = :parentId ORDER BY name ASC")
-    fun getSubfolders(parentId: Int): Flow<List<FolderEntity>>
+    @Query("SELECT COUNT(*) FROM links WHERE folderId = :folderId")
+    fun getFolderLinkCount(folderId: Long): Flow<Int>
 
-    @Query("SELECT * FROM folders WHERE parentId IS NULL ORDER BY name ASC")
-    fun getRootFolders(): Flow<List<FolderEntity>>
-
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insertFolder(folder: FolderEntity): Long
 
     @Update
     suspend fun updateFolder(folder: FolderEntity)
 
-    @Delete
-    suspend fun deleteFolder(folder: FolderEntity)
+    @Query("UPDATE links SET folderId = NULL WHERE folderId = :folderId")
+    suspend fun unassignLinksFromFolder(folderId: Long)
 
-    @Query("SELECT * FROM folders ORDER BY id ASC")
-    suspend fun getAllFoldersSync(): List<FolderEntity>
-
-    @Query("SELECT * FROM folders WHERE name = :name AND ((parentId IS NULL AND :parentId IS NULL) OR parentId = :parentId) LIMIT 1")
-    suspend fun getFolderByName(name: String, parentId: Int?): FolderEntity?
+    @Query("DELETE FROM folders WHERE id = :id")
+    suspend fun deleteFolderById(id: Long)
 }

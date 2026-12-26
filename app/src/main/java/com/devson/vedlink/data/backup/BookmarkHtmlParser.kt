@@ -41,8 +41,9 @@ class BookmarkHtmlParser @Inject constructor() {
                         pendingFolderName = node.text().trim()
                     }
                     "dl" -> {
-                        if (!pendingFolderName.isNullOrBlank()) {
-                            folderStack.add(pendingFolderName!!)
+                        val folderName = pendingFolderName
+                        if (!folderName.isNullOrBlank()) {
+                            folderStack.add(folderName)
                             pushed = true
                             pendingFolderName = null
                         }

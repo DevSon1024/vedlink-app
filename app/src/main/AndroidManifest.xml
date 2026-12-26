@@ -6,12 +6,11 @@
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
-    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
-    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
 
     <application
         android:name=".VedLinkApplication"
         android:allowBackup="true"
+        android:usesCleartextTraffic="true"
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:fullBackupContent="@xml/backup_rules"
         android:icon="@mipmap/ic_launcher"
@@ -54,33 +53,6 @@
             </intent-filter>
         </activity>
 
-        <!-- Link Save Service -->
-        <service
-            android:name=".data.service.LinkSaveService"
-            android:enabled="true"
-            android:exported="false" />
-
-        <!-- Reminder Receiver -->
-        <receiver
-            android:name=".data.receiver.ReminderReceiver"
-            android:exported="false">
-            <intent-filter>
-                <action android:name="com.devson.vedlink.ACTION_TRIGGER_REMINDER" />
-                <action android:name="com.devson.vedlink.ACTION_MARK_DONE" />
-            </intent-filter>
-        </receiver>
-
-        <!-- Boot Receiver for rescheduling reminders after reboot -->
-        <receiver
-            android:name=".data.receiver.BootReceiver"
-            android:exported="true">
-            <intent-filter>
-                <action android:name="android.intent.action.BOOT_COMPLETED" />
-                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
-                <category android:name="android.intent.category.DEFAULT" />
-            </intent-filter>
-        </receiver>
-
         <!-- Register WorkManager -->
         <provider
             android:name="androidx.startup.InitializationProvider"
@@ -92,45 +64,5 @@
                 android:value="androidx.startup"
                 tools:node="remove" />
         </provider>
-
-        <!-- Home-Screen Widgets -->
-        <receiver
-            android:name=".ui.widget.QuickCaptureWidgetProvider"
-            android:exported="true">
-            <intent-filter>
-                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
-            </intent-filter>
-            <meta-data
-                android:name="android.appwidget.provider"
-                android:resource="@xml/widget_quick_capture_info" />
-        </receiver>
-
-        <receiver
-            android:name=".ui.widget.SearchWidgetProvider"
-            android:exported="true">
-            <intent-filter>
-                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
-            </intent-filter>
-            <meta-data
-                android:name="android.appwidget.provider"
-                android:resource="@xml/widget_search_info" />
-        </receiver>
-
-        <receiver
-            android:name=".ui.widget.RecentItemsWidgetProvider"
-            android:exported="true">
-            <intent-filter>
-                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
-                <action android:name="com.devson.vedlink.ACTION_REFRESH_RECENT_WIDGET" />
-            </intent-filter>
-            <meta-data
-                android:name="android.appwidget.provider"
-                android:resource="@xml/widget_recent_items_info" />
-        </receiver>
-
-        <service
-            android:name=".ui.widget.RecentItemsWidgetService"
-            android:permission="android.permission.BIND_REMOTEVIEWS"
-            android:exported="false" />
     </application>
 </manifest>

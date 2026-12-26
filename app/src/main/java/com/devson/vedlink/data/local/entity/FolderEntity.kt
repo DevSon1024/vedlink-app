@@ -1,17 +1,12 @@
 package com.devson.vedlink.data.local.entity
 
 import androidx.room.Entity
-import androidx.room.Index
 import androidx.room.PrimaryKey
 
-@Entity(
-    tableName = "folders",
-    indices = [Index(value = ["parentId"])]
-)
+@Entity(tableName = "folders")
 data class FolderEntity(
-    @PrimaryKey(autoGenerate = true) val id: Int = 0,
+    @PrimaryKey(autoGenerate = true) val id: Long = 0L,
     val name: String,
-    val parentId: Int?,
-    val createdAt: Long,
-    val updatedAt: Long
+    val colorHex: Int? = null,
+    val createdAt: Long = System.currentTimeMillis()
 )

@@ -22,11 +22,11 @@ import androidx.room.Index
         )
     ],
     indices = [
-        Index(value = ["tagId"]),
-        Index(value = ["linkId"])
+        Index(value = ["linkId"]),
+        Index(value = ["tagId"])
     ]
 )
 data class LinkTagCrossRef(
-    val linkId: Int,
+    val linkId: Long,
     val tagId: Long
 )
