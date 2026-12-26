@@ -15,7 +15,6 @@ import com.devson.vedlink.ui.theme.appSurfaces
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
@@ -113,13 +112,26 @@ fun ReaderSheet(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
 
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        listOf(14 to "S", 16 to "M", 18 to "L", 21 to "XL").forEach { (size, label) ->
-                            FilterChip(
-                                selected = fontSizeSp == size,
-                                onClick = { fontSizeSp = size },
-                                label = { Text(label) }
-                            )
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        androidx.compose.material3.OutlinedButton(
+                            enabled = fontSizeSp > 12,
+                            onClick = { fontSizeSp = (fontSizeSp - 2).coerceAtLeast(12) }
+                        ) {
+                            Text("A-")
+                        }
+                        Text(
+                            text = "${fontSizeSp}sp",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        androidx.compose.material3.OutlinedButton(
+                            enabled = fontSizeSp < 26,
+                            onClick = { fontSizeSp = (fontSizeSp + 2).coerceAtMost(26) }
+                        ) {
+                            Text("A+")
                         }
                     }
 

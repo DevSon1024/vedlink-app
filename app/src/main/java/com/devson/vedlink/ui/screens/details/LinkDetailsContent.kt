@@ -19,11 +19,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Folder
-import androidx.compose.material.icons.rounded.Link
+import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Restore
 import androidx.compose.material3.AlertDialog
@@ -84,6 +86,7 @@ fun LinkDetailsContent(
     var previewFailed by remember(link.previewImageUrl) { mutableStateOf(false) }
     var showUrlDialog by remember { mutableStateOf(false) }
     var showFolderMenu by remember { mutableStateOf(false) }
+    var showNewTagDialog by remember { mutableStateOf(false) }
     var noteDraft by remember(link.id, link.personalNote) { mutableStateOf(link.personalNote.orEmpty()) }
 
     val dateFormat = remember { SimpleDateFormat("MMM d, yyyy", Locale.getDefault()) }
@@ -140,11 +143,44 @@ fun LinkDetailsContent(
                 )
             } else {
                 Icon(
-                    imageVector = Icons.Rounded.Link,
+                    imageVector = Icons.Rounded.Language,
                     contentDescription = null,
                     modifier = Modifier.size(42.dp),
                     tint = MaterialTheme.colorScheme.onSurfaceVariant
                 )
+            }
+
+            if (isRefreshingMetadata || link.metadataStatus == "PENDING") {
+                Surface(
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.primaryContainer,
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .padding(10.dp)
+                ) {
+                    Text(
+                        text = "Fetching...",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                    )
+                }
+            } else if (link.metadataStatus == "FAILED") {
+                Surface(
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.errorContainer,
+                    onClick = onRefreshMetadata,
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .padding(10.dp)
+                ) {
+                    Text(
+                        text = "Metadata failed - Retry",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onErrorContainer,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                    )
+                }
             }
         }
 
@@ -250,6 +286,13 @@ fun LinkDetailsContent(
                     label = { Text("#${tag.name}") }
                 )
             }
+            AssistChip(
+                onClick = { showNewTagDialog = true },
+                label = { Text("Add Tag") },
+                leadingIcon = {
+                    Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                }
+            )
         }
 
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -304,6 +347,39 @@ fun LinkDetailsContent(
         }
 
         Spacer(modifier = Modifier.height(16.dp))
+    }
+
+    if (showNewTagDialog) {
+        var newTagDraft by remember { mutableStateOf("") }
+        AlertDialog(
+            onDismissRequest = { showNewTagDialog = false },
+            containerColor = surfaces.cardContainer,
+            shape = RoundedCornerShape(28.dp),
+            title = { Text("Add Tag") },
+            text = {
+                OutlinedTextField(
+                    value = newTagDraft,
+                    onValueChange = { newTagDraft = it },
+                    label = { Text("Tag name") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            },
+            confirmButton = {
+                Button(
+                    enabled = newTagDraft.isNotBlank(),
+                    onClick = {
+                        onToggleTag(newTagDraft.trim(), false)
+                        showNewTagDialog = false
+                    }
+                ) {
+                    Text("Add")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showNewTagDialog = false }) { Text("Cancel") }
+            }
+        )
     }
 
     if (showUrlDialog) {

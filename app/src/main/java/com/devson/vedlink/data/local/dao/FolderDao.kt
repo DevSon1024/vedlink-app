@@ -32,6 +32,9 @@ interface FolderDao {
     @Update
     suspend fun updateFolder(folder: FolderEntity)
 
+    @Query("UPDATE links SET folderId = NULL WHERE folderId = :folderId")
+    suspend fun unassignLinksFromFolder(folderId: Long)
+
     @Query("DELETE FROM folders WHERE id = :id")
     suspend fun deleteFolderById(id: Long)
 }

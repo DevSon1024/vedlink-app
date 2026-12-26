@@ -13,6 +13,7 @@ import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Contrast
 import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.LightMode
+import androidx.compose.material.icons.rounded.OpenInBrowser
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.SettingsBrightness
 import androidx.compose.material3.Icon
@@ -103,6 +104,22 @@ fun AppearanceSettingsScreen(
                         )
                     },
                     onClick = { viewModel.setLiquidGlassNavBar(!uiState.liquidGlassNavBar) }
+                )
+            }
+
+            ExpressiveSectionHeader(title = "Browsing")
+            ExpressiveSegmentedGroup {
+                ExpressiveSegmentedRow(
+                    title = "Open Links in In-App Custom Tab",
+                    subtitle = "Opens saved links in Chrome Custom Tabs instead of external browser",
+                    icon = Icons.Rounded.OpenInBrowser,
+                    trailingContent = {
+                        Switch(
+                            checked = uiState.useCustomTabs,
+                            onCheckedChange = viewModel::setUseCustomTabs
+                        )
+                    },
+                    onClick = { viewModel.setUseCustomTabs(!uiState.useCustomTabs) }
                 )
             }
 

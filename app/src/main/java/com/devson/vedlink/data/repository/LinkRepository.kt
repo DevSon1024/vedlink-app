@@ -49,6 +49,8 @@ class LinkRepository @Inject constructor(
 
     fun getFavoritesCount(): Flow<Int> = linkDao.getFavoritesCount()
 
+    fun getMissingMetadataCount(): Flow<Int> = linkDao.getMissingMetadataCount()
+
     fun getAllDomains(): Flow<List<String>> = linkDao.getAllDomains()
 
     suspend fun insertLink(link: LinkEntity): Long = linkDao.insertLink(link)

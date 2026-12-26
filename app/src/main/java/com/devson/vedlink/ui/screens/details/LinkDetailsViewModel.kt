@@ -12,6 +12,7 @@ import com.devson.vedlink.data.network.LinkMetadataFetcher
 import com.devson.vedlink.data.network.ReaderArticle
 import com.devson.vedlink.data.network.ReaderExtractor
 import com.devson.vedlink.data.network.UrlSanitizer
+import com.devson.vedlink.data.preferences.AppPreferences
 import com.devson.vedlink.data.repository.FolderRepository
 import com.devson.vedlink.data.repository.LinkRepository
 import com.devson.vedlink.data.repository.TagRepository
@@ -41,6 +42,7 @@ data class LinkDetailsUiState(
     val activeLinkTags: List<TagEntity> = emptyList(),
     val folders: List<FolderEntity> = emptyList(),
     val allTags: List<TagEntity> = emptyList(),
+    val useCustomTabs: Boolean = true,
     val isRefreshingMetadata: Boolean = false,
     val readerState: ReaderUiState = ReaderUiState.Idle
 )
@@ -53,7 +55,8 @@ class LinkDetailsViewModel @Inject constructor(
     private val tagRepository: TagRepository,
     private val metadataFetcher: LinkMetadataFetcher,
     private val readerExtractor: ReaderExtractor,
-    private val urlSanitizer: UrlSanitizer
+    private val urlSanitizer: UrlSanitizer,
+    appPreferences: AppPreferences
 ) : ViewModel() {
 
     private val initialLinkId: Long = savedStateHandle.get<Long>("linkId") ?: -1L
@@ -72,6 +75,7 @@ class LinkDetailsViewModel @Inject constructor(
         activeLinkTagsFlow,
         folderRepository.getAllFolders(),
         tagRepository.getAllTags(),
+        appPreferences.useCustomTabs,
         isRefreshingMetadata,
         readerState
     ) { values ->
@@ -84,8 +88,9 @@ class LinkDetailsViewModel @Inject constructor(
         val folders = values[3] as List<FolderEntity>
         @Suppress("UNCHECKED_CAST")
         val allTags = values[4] as List<TagEntity>
-        val refreshing = values[5] as Boolean
-        val reader = values[6] as ReaderUiState
+        val useCustomTabs = values[5] as Boolean
+        val refreshing = values[6] as Boolean
+        val reader = values[7] as ReaderUiState
 
         val initialIdx = links.indexOfFirst { it.id == initialLinkId }.coerceAtLeast(0)
         val active = links.firstOrNull { it.id == currentId } ?: links.getOrNull(initialIdx)
@@ -97,6 +102,7 @@ class LinkDetailsViewModel @Inject constructor(
             activeLinkTags = linkTags,
             folders = folders,
             allTags = allTags,
+            useCustomTabs = useCustomTabs,
             isRefreshingMetadata = refreshing,
             readerState = reader
         )
@@ -167,17 +173,7 @@ class LinkDetailsViewModel @Inject constructor(
     fun refreshMetadata(link: LinkEntity) = viewModelScope.launch {
         isRefreshingMetadata.value = true
         try {
-            val meta = metadataFetcher.fetch(link.url, forceRefresh = true)
-            linkRepository.updateLink(
-                link.copy(
-                    title = meta.title ?: link.title,
-                    description = meta.description ?: link.description,
-                    domain = meta.domain ?: link.domain,
-                    previewImageUrl = meta.previewImageUrl ?: link.previewImageUrl,
-                    faviconUrl = meta.faviconUrl ?: link.faviconUrl,
-                    metadataStatus = if (meta.isSuccess) MetadataStatus.LOADED.name else MetadataStatus.FAILED.name
-                )
-            )
+            linkRepository.refreshLinkMetadata(link.id, forceRefresh = true)
         } finally {
             isRefreshingMetadata.value = false
         }

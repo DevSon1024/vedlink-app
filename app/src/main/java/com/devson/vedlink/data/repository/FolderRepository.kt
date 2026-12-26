@@ -24,5 +24,8 @@ class FolderRepository @Inject constructor(
 
     suspend fun updateFolder(folder: FolderEntity) = folderDao.updateFolder(folder)
 
-    suspend fun deleteFolderById(id: Long) = folderDao.deleteFolderById(id)
+    suspend fun deleteFolderById(id: Long) {
+        folderDao.unassignLinksFromFolder(id)
+        folderDao.deleteFolderById(id)
+    }
 }

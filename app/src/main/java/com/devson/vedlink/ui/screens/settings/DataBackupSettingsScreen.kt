@@ -15,6 +15,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.DeleteSweep
 import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Upload
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -125,6 +126,29 @@ fun DataBackupSettingsScreen(
                     subtitle = "Import bookmarks from Chrome, Firefox, or Brave",
                     icon = Icons.Rounded.Download,
                     onClick = { importHtmlLauncher.launch(arrayOf("text/html", "*/*")) }
+                )
+            }
+
+            ExpressiveSectionHeader(title = "Metadata Maintenance")
+            ExpressiveSegmentedGroup {
+                ExpressiveSegmentedRow(
+                    title = "Fetch Missing Previews",
+                    subtitle = "Re-fetch titles and thumbnails for incomplete links",
+                    icon = Icons.Rounded.Refresh,
+                    trailingContent = {
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = MaterialTheme.appSurfaces.nestedContainer
+                        ) {
+                            Text(
+                                text = "${uiState.missingMetadataCount} missing",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                            )
+                        }
+                    },
+                    onClick = { if (!uiState.isBusy) viewModel.fetchMissingPreviews() }
                 )
             }
 

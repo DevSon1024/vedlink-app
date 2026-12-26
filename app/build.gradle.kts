@@ -112,12 +112,8 @@ android {
     kotlinOptions {
         jvmTarget = "17"
     }
-    composeOptions {
-        kotlinCompilerExtensionVersion = "1.5.8"
-    }
     buildFeatures {
         compose = true
-        viewBinding = true
         resValues = false
         buildConfig = true
     }
@@ -145,7 +141,6 @@ dependencies {
     implementation("androidx.core:core-ktx:1.13.1")
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.7")
     implementation("androidx.activity:activity-compose:1.9.3")
-    implementation("androidx.appcompat:appcompat:1.7.0")
 
     // Compose BOM
     implementation(platform("androidx.compose:compose-bom:2024.12.01"))
@@ -157,6 +152,9 @@ dependencies {
 
     // Navigation
     implementation("androidx.navigation:navigation-compose:2.8.5")
+
+    // Chrome Custom Tabs
+    implementation("androidx.browser:browser:1.8.0")
 
     // Room Database
     implementation(libs.androidx.room.runtime)
@@ -175,7 +173,6 @@ dependencies {
 
     // Coroutines
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
-    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.8.1")
 
     // ViewModel
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.8.7")

@@ -58,6 +58,9 @@ interface LinkDao {
     @Query("SELECT * FROM links WHERE metadataStatus != 'LOADED' OR title IS NULL OR title = ''")
     suspend fun getLinksMissingMetadata(): List<LinkEntity>
 
+    @Query("SELECT COUNT(*) FROM links WHERE metadataStatus != 'LOADED' OR title IS NULL OR title = ''")
+    fun getMissingMetadataCount(): Flow<Int>
+
     @Query("SELECT * FROM links WHERE normalizedUrl = :normalizedUrl LIMIT 1")
     suspend fun getLinkByNormalizedUrl(normalizedUrl: String): LinkEntity?
 

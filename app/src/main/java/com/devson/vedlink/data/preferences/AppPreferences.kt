@@ -50,7 +50,9 @@ class AppPreferences @Inject constructor(
         val SHOW_TAGS = booleanPreferencesKey("show_tags")
         val SHOW_DATE = booleanPreferencesKey("show_date")
         val FOLDER_LAYOUT_MODE = stringPreferencesKey("folder_layout_mode")
+        val FOLDER_GRID_COLUMNS = intPreferencesKey("folder_grid_columns")
         val LIQUID_GLASS_NAV_BAR = booleanPreferencesKey("liquid_glass_nav_bar")
+        val USE_CUSTOM_TABS = booleanPreferencesKey("use_custom_tabs")
     }
 
     val themeMode: Flow<ThemeMode> = context.appDataStore.data.map { prefs ->
@@ -97,8 +99,16 @@ class AppPreferences @Inject constructor(
             .getOrDefault(LayoutMode.GRID)
     }
 
+    val folderGridColumns: Flow<Int> = context.appDataStore.data.map { prefs ->
+        (prefs[Keys.FOLDER_GRID_COLUMNS] ?: 2).coerceIn(2, 4)
+    }
+
     val liquidGlassNavBar: Flow<Boolean> = context.appDataStore.data.map { prefs ->
         prefs[Keys.LIQUID_GLASS_NAV_BAR] ?: true
+    }
+
+    val useCustomTabs: Flow<Boolean> = context.appDataStore.data.map { prefs ->
+        prefs[Keys.USE_CUSTOM_TABS] ?: true
     }
 
     suspend fun setThemeMode(mode: ThemeMode) {
@@ -141,7 +151,15 @@ class AppPreferences @Inject constructor(
         context.appDataStore.edit { it[Keys.FOLDER_LAYOUT_MODE] = mode.name }
     }
 
+    suspend fun setFolderGridColumns(columns: Int) {
+        context.appDataStore.edit { it[Keys.FOLDER_GRID_COLUMNS] = columns.coerceIn(2, 4) }
+    }
+
     suspend fun setLiquidGlassNavBar(enabled: Boolean) {
         context.appDataStore.edit { it[Keys.LIQUID_GLASS_NAV_BAR] = enabled }
+    }
+
+    suspend fun setUseCustomTabs(enabled: Boolean) {
+        context.appDataStore.edit { it[Keys.USE_CUSTOM_TABS] = enabled }
     }
 }

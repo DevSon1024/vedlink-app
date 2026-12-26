@@ -1,8 +1,11 @@
 package com.devson.vedlink.ui.screens.collections
 
 import android.content.Context
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -10,11 +13,11 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -23,12 +26,15 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ViewList
+import androidx.compose.material.icons.filled.GridView
+import androidx.compose.material.icons.filled.ViewAgenda
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Folder
-import androidx.compose.material.icons.rounded.GridView
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
@@ -38,15 +44,15 @@ import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -56,6 +62,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
@@ -68,6 +75,16 @@ import coil.request.ImageRequest
 import com.devson.vedlink.data.preferences.LayoutMode
 import com.devson.vedlink.ui.components.ExpressiveScaffold
 import com.devson.vedlink.ui.theme.appSurfaces
+import kotlin.math.roundToInt
+
+private val folderColorOptions = listOf(
+    null,
+    0xFF2563EB.toInt(),
+    0xFF059669.toInt(),
+    0xFFD97706.toInt(),
+    0xFFE11D48.toInt(),
+    0xFF7C3AED.toInt()
+)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -80,21 +97,15 @@ fun CollectionsScreen(
     val context = LocalContext.current
 
     var activeTab by rememberSaveable { mutableStateOf(CollectionTab.CUSTOM_FOLDERS) }
+    var showViewSettings by rememberSaveable { mutableStateOf(false) }
     var showCreateDialog by rememberSaveable { mutableStateOf(false) }
-    var renamingFolder by remember { mutableStateOf<FolderUiItem?>(null) }
+    var editingFolder by remember { mutableStateOf<FolderUiItem?>(null) }
 
     ExpressiveScaffold(
         title = "Collections",
         actions = {
-            IconButton(onClick = viewModel::toggleLayoutMode) {
-                Icon(
-                    imageVector = if (uiState.layoutMode == LayoutMode.GRID) {
-                        Icons.AutoMirrored.Rounded.ViewList
-                    } else {
-                        Icons.Rounded.GridView
-                    },
-                    contentDescription = "Toggle View"
-                )
+            IconButton(onClick = { showViewSettings = true }) {
+                Icon(Icons.Rounded.Tune, contentDescription = "View Settings")
             }
         },
         floatingActionButton = {
@@ -138,8 +149,8 @@ fun CollectionsScreen(
                         EmptyCollectionsState("No custom folders yet")
                     } else if (uiState.layoutMode == LayoutMode.GRID) {
                         LazyVerticalGrid(
-                            columns = GridCells.Fixed(2),
-                            contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 112.dp),
+                            columns = GridCells.Fixed(uiState.gridColumns),
+                            contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 112.dp),
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
                             verticalArrangement = Arrangement.spacedBy(10.dp),
                             modifier = Modifier.fillMaxSize()
@@ -148,17 +159,19 @@ fun CollectionsScreen(
                                 FolderSquareCard(
                                     title = folder.name,
                                     count = folder.linkCount,
+                                    gridColumns = uiState.gridColumns,
+                                    colorHex = folder.colorHex,
                                     faviconUrl = null,
                                     context = context,
                                     onClick = { onOpenFolder(folder.id) },
-                                    onRename = { renamingFolder = folder },
+                                    onEdit = { editingFolder = folder },
                                     onDelete = { viewModel.deleteFolder(folder.id) }
                                 )
                             }
                         }
                     } else {
                         LazyColumn(
-                            contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 112.dp),
+                            contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 112.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp),
                             modifier = Modifier.fillMaxSize()
                         ) {
@@ -166,10 +179,11 @@ fun CollectionsScreen(
                                 FolderListRow(
                                     title = folder.name,
                                     count = folder.linkCount,
+                                    colorHex = folder.colorHex,
                                     faviconUrl = null,
                                     context = context,
                                     onClick = { onOpenFolder(folder.id) },
-                                    onRename = { renamingFolder = folder },
+                                    onEdit = { editingFolder = folder },
                                     onDelete = { viewModel.deleteFolder(folder.id) }
                                 )
                             }
@@ -182,8 +196,8 @@ fun CollectionsScreen(
                         EmptyCollectionsState("No domains found yet")
                     } else if (uiState.layoutMode == LayoutMode.GRID) {
                         LazyVerticalGrid(
-                            columns = GridCells.Fixed(2),
-                            contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 112.dp),
+                            columns = GridCells.Fixed(uiState.gridColumns),
+                            contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 112.dp),
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
                             verticalArrangement = Arrangement.spacedBy(10.dp),
                             modifier = Modifier.fillMaxSize()
@@ -192,17 +206,19 @@ fun CollectionsScreen(
                                 FolderSquareCard(
                                     title = item.domain,
                                     count = item.linkCount,
+                                    gridColumns = uiState.gridColumns,
+                                    colorHex = null,
                                     faviconUrl = item.faviconUrl,
                                     context = context,
                                     onClick = { onOpenDomain(item.domain) },
-                                    onRename = null,
+                                    onEdit = null,
                                     onDelete = null
                                 )
                             }
                         }
                     } else {
                         LazyColumn(
-                            contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 112.dp),
+                            contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 112.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp),
                             modifier = Modifier.fillMaxSize()
                         ) {
@@ -210,10 +226,11 @@ fun CollectionsScreen(
                                 FolderListRow(
                                     title = item.domain,
                                     count = item.linkCount,
+                                    colorHex = null,
                                     faviconUrl = item.faviconUrl,
                                     context = context,
                                     onClick = { onOpenDomain(item.domain) },
-                                    onRename = null,
+                                    onEdit = null,
                                     onDelete = null
                                 )
                             }
@@ -224,28 +241,99 @@ fun CollectionsScreen(
         }
     }
 
+    if (showViewSettings) {
+        CollectionsViewSettingsSheet(
+            layoutMode = uiState.layoutMode,
+            gridColumns = uiState.gridColumns,
+            onLayoutModeChange = viewModel::setFolderLayoutMode,
+            onGridColumnsChange = viewModel::setFolderGridColumns,
+            onDismiss = { showViewSettings = false }
+        )
+    }
+
     if (showCreateDialog) {
-        FolderNameDialog(
+        FolderEditorDialog(
             title = "New Folder",
             initialName = "",
-            onConfirm = {
-                viewModel.createFolder(it)
+            initialColorHex = null,
+            onConfirm = { name, color ->
+                viewModel.createFolder(name, color)
                 showCreateDialog = false
             },
             onDismiss = { showCreateDialog = false }
         )
     }
 
-    renamingFolder?.let { target ->
-        FolderNameDialog(
-            title = "Rename Folder",
+    editingFolder?.let { target ->
+        FolderEditorDialog(
+            title = "Edit Folder",
             initialName = target.name,
-            onConfirm = {
-                viewModel.renameFolder(target.id, it)
-                renamingFolder = null
+            initialColorHex = target.colorHex,
+            onConfirm = { name, color ->
+                viewModel.updateFolder(target.id, name, color)
+                editingFolder = null
             },
-            onDismiss = { renamingFolder = null }
+            onDismiss = { editingFolder = null }
         )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun CollectionsViewSettingsSheet(
+    layoutMode: LayoutMode,
+    gridColumns: Int,
+    onLayoutModeChange: (LayoutMode) -> Unit,
+    onGridColumnsChange: (Int) -> Unit,
+    onDismiss: () -> Unit
+) {
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        containerColor = MaterialTheme.appSurfaces.cardContainer,
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            Text("Collections View", style = MaterialTheme.typography.titleMedium)
+            SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                val options = listOf(
+                    Triple(LayoutMode.LIST, "List", Icons.Filled.ViewAgenda),
+                    Triple(LayoutMode.GRID, "Grid", Icons.Filled.GridView)
+                )
+                options.forEachIndexed { index, (mode, label, icon) ->
+                    SegmentedButton(
+                        selected = layoutMode == mode,
+                        onClick = { onLayoutModeChange(mode) },
+                        shape = SegmentedButtonDefaults.itemShape(index = index, count = options.size),
+                        icon = { Icon(icon, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                        label = { Text(label) }
+                    )
+                }
+            }
+            AnimatedVisibility(visible = layoutMode == LayoutMode.GRID) {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text("Grid Columns", style = MaterialTheme.typography.labelMedium)
+                        Text("$gridColumns", style = MaterialTheme.typography.labelMedium)
+                    }
+                    Slider(
+                        value = gridColumns.toFloat(),
+                        onValueChange = { onGridColumnsChange(it.roundToInt().coerceIn(2, 4)) },
+                        valueRange = 2f..4f,
+                        steps = 1
+                    )
+                }
+            }
+        }
     }
 }
 
@@ -254,10 +342,12 @@ fun CollectionsScreen(
 private fun FolderSquareCard(
     title: String,
     count: Int,
+    gridColumns: Int,
+    colorHex: Int?,
     faviconUrl: String?,
     context: Context,
     onClick: () -> Unit,
-    onRename: (() -> Unit)?,
+    onEdit: (() -> Unit)?,
     onDelete: (() -> Unit)?
 ) {
     var showMenu by remember { mutableStateOf(false) }
@@ -267,6 +357,18 @@ private fun FolderSquareCard(
             ImageRequest.Builder(context).data(it).size(64, 64).crossfade(false).build()
         }
     }
+
+    val pad = when {
+        gridColumns >= 4 -> 8.dp
+        gridColumns == 3 -> 12.dp
+        else -> 16.dp
+    }
+    val iconSize = when {
+        gridColumns >= 4 -> 28.dp
+        gridColumns == 3 -> 34.dp
+        else -> 40.dp
+    }
+    val tint = colorHex?.let { Color(it) } ?: MaterialTheme.colorScheme.primary
 
     Box {
         Surface(
@@ -278,13 +380,13 @@ private fun FolderSquareCard(
                 .clip(RoundedCornerShape(24.dp))
                 .combinedClickable(
                     onClick = onClick,
-                    onLongClick = { if (onRename != null || onDelete != null) showMenu = true }
+                    onLongClick = { if (onEdit != null || onDelete != null) showMenu = true }
                 )
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(16.dp),
+                    .padding(pad),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center
             ) {
@@ -295,26 +397,26 @@ private fun FolderSquareCard(
                         contentScale = ContentScale.Fit,
                         onError = { iconFailed = true },
                         modifier = Modifier
-                            .size(40.dp)
+                            .size(iconSize)
                             .clip(RoundedCornerShape(8.dp))
                     )
                 } else {
                     Icon(
                         imageVector = Icons.Rounded.Folder,
                         contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(40.dp)
+                        tint = tint,
+                        modifier = Modifier.size(iconSize)
                     )
                 }
-                Spacer(modifier = Modifier.height(12.dp))
+                Spacer(modifier = Modifier.height(if (gridColumns >= 4) 6.dp else 10.dp))
                 Text(
                     text = title,
-                    style = MaterialTheme.typography.titleSmall,
+                    style = if (gridColumns >= 4) MaterialTheme.typography.labelMedium else MaterialTheme.typography.titleSmall,
                     textAlign = TextAlign.Center,
-                    maxLines = 2,
+                    maxLines = if (gridColumns >= 4) 1 else 2,
                     overflow = TextOverflow.Ellipsis
                 )
-                Spacer(modifier = Modifier.height(4.dp))
+                Spacer(modifier = Modifier.height(2.dp))
                 Text(
                     text = "$count ${if (count == 1) "link" else "links"}",
                     style = MaterialTheme.typography.labelSmall,
@@ -324,15 +426,12 @@ private fun FolderSquareCard(
         }
 
         DropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {
-            onRename?.let {
-                DropdownMenuItem(
-                    text = { Text("Rename") },
-                    onClick = { showMenu = false; it() }
-                )
+            onEdit?.let {
+                DropdownMenuItem(text = { Text("Edit / Rename") }, onClick = { showMenu = false; it() })
             }
             onDelete?.let {
                 DropdownMenuItem(
-                    text = { Text("Delete", color = MaterialTheme.colorScheme.error) },
+                    text = { Text("Delete Folder", color = MaterialTheme.colorScheme.error) },
                     onClick = { showMenu = false; it() }
                 )
             }
@@ -345,10 +444,11 @@ private fun FolderSquareCard(
 private fun FolderListRow(
     title: String,
     count: Int,
+    colorHex: Int?,
     faviconUrl: String?,
     context: Context,
     onClick: () -> Unit,
-    onRename: (() -> Unit)?,
+    onEdit: (() -> Unit)?,
     onDelete: (() -> Unit)?
 ) {
     var showMenu by remember { mutableStateOf(false) }
@@ -358,6 +458,7 @@ private fun FolderListRow(
             ImageRequest.Builder(context).data(it).size(64, 64).crossfade(false).build()
         }
     }
+    val tint = colorHex?.let { Color(it) } ?: MaterialTheme.colorScheme.primary
 
     Box {
         Surface(
@@ -368,7 +469,7 @@ private fun FolderListRow(
                 .clip(RoundedCornerShape(20.dp))
                 .combinedClickable(
                     onClick = onClick,
-                    onLongClick = { if (onRename != null || onDelete != null) showMenu = true }
+                    onLongClick = { if (onEdit != null || onDelete != null) showMenu = true }
                 )
         ) {
             Row(
@@ -388,7 +489,7 @@ private fun FolderListRow(
                     Icon(
                         imageVector = Icons.Rounded.Folder,
                         contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
+                        tint = tint,
                         modifier = Modifier.size(28.dp)
                     )
                 }
@@ -409,12 +510,12 @@ private fun FolderListRow(
         }
 
         DropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {
-            onRename?.let {
-                DropdownMenuItem(text = { Text("Rename") }, onClick = { showMenu = false; it() })
+            onEdit?.let {
+                DropdownMenuItem(text = { Text("Edit / Rename") }, onClick = { showMenu = false; it() })
             }
             onDelete?.let {
                 DropdownMenuItem(
-                    text = { Text("Delete", color = MaterialTheme.colorScheme.error) },
+                    text = { Text("Delete Folder", color = MaterialTheme.colorScheme.error) },
                     onClick = { showMenu = false; it() }
                 )
             }
@@ -423,29 +524,61 @@ private fun FolderListRow(
 }
 
 @Composable
-private fun FolderNameDialog(
+private fun FolderEditorDialog(
     title: String,
     initialName: String,
-    onConfirm: (String) -> Unit,
+    initialColorHex: Int?,
+    onConfirm: (String, Int?) -> Unit,
     onDismiss: () -> Unit
 ) {
     var text by remember(initialName) { mutableStateOf(initialName) }
+    var selectedColor by remember(initialColorHex) { mutableStateOf(initialColorHex) }
+
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = MaterialTheme.appSurfaces.cardContainer,
         shape = RoundedCornerShape(28.dp),
         title = { Text(title) },
         text = {
-            OutlinedTextField(
-                value = text,
-                onValueChange = { text = it },
-                label = { Text("Folder name") },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth()
-            )
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                OutlinedTextField(
+                    value = text,
+                    onValueChange = { text = it },
+                    label = { Text("Folder name") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Text("Color Accent", style = MaterialTheme.typography.labelMedium)
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    folderColorOptions.forEach { hex ->
+                        val active = selectedColor == hex
+                        val swatchColor = hex?.let { Color(it) } ?: MaterialTheme.colorScheme.primary
+                        Surface(
+                            shape = CircleShape,
+                            color = swatchColor,
+                            border = if (active) BorderStroke(2.dp, MaterialTheme.colorScheme.onSurface) else null,
+                            modifier = Modifier
+                                .size(30.dp)
+                                .clip(CircleShape)
+                                .clickable { selectedColor = hex }
+                        ) {
+                            if (active) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Check,
+                                        contentDescription = null,
+                                        tint = Color.White,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
         },
         confirmButton = {
-            Button(enabled = text.isNotBlank(), onClick = { onConfirm(text) }) {
+            Button(enabled = text.isNotBlank(), onClick = { onConfirm(text, selectedColor) }) {
                 Text("Save")
             }
         },

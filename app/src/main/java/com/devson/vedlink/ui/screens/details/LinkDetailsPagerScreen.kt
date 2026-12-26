@@ -8,12 +8,14 @@ import android.net.Uri
 import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.MenuBook
@@ -25,6 +27,7 @@ import androidx.compose.material.icons.rounded.QrCode2
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.StarOutline
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.BottomAppBar
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
@@ -35,9 +38,11 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import com.devson.vedlink.ui.theme.appSurfaces
+import com.devson.vedlink.ui.util.openUrlWithPreference
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -72,6 +77,7 @@ fun LinkDetailsPagerScreen(
     var showEditSheet by rememberSaveable { mutableStateOf(false) }
     var showQrDialog by rememberSaveable { mutableStateOf(false) }
     var showReaderSheet by rememberSaveable { mutableStateOf(false) }
+    var showMoveFolderDialog by rememberSaveable { mutableStateOf(false) }
 
     val links = uiState.links
     val activeLink = uiState.activeLink
@@ -115,8 +121,8 @@ fun LinkDetailsPagerScreen(
                 },
                 actions = {
                     if (activeLink != null) {
-                        IconButton(onClick = { openInBrowser(context, activeLink.url) }) {
-                            Icon(Icons.Rounded.OpenInBrowser, contentDescription = "Open in Browser")
+                        IconButton(onClick = { openUrlWithPreference(context, activeLink.url, uiState.useCustomTabs) }) {
+                            Icon(Icons.Rounded.OpenInBrowser, contentDescription = "Open Link")
                         }
                         IconButton(onClick = { viewModel.toggleFavorite(activeLink) }) {
                             Icon(
@@ -148,6 +154,13 @@ fun LinkDetailsPagerScreen(
                                     onClick = {
                                         showMoreMenu = false
                                         viewModel.refreshMetadata(activeLink)
+                                    }
+                                )
+                                DropdownMenuItem(
+                                    text = { Text("Move to Folder") },
+                                    onClick = {
+                                        showMoreMenu = false
+                                        showMoveFolderDialog = true
                                     }
                                 )
                                 DropdownMenuItem(
@@ -216,7 +229,7 @@ fun LinkDetailsPagerScreen(
                 folders = uiState.folders,
                 allTags = uiState.allTags,
                 isRefreshingMetadata = isCurrent && uiState.isRefreshingMetadata,
-                onOpenUrl = { openInBrowser(context, link.url) },
+                onOpenUrl = { openUrlWithPreference(context, link.url, uiState.useCustomTabs) },
                 onCopyUrl = { copyToClipboard(context, link.url) },
                 onUpdateUrl = { newUrl -> viewModel.updateUrl(link, newUrl) },
                 onRestoreOriginalUrl = { viewModel.restoreOriginalUrl(link) },
@@ -267,10 +280,40 @@ fun LinkDetailsPagerScreen(
     if (showReaderSheet && activeLink != null) {
         ReaderSheet(
             readerState = uiState.readerState,
-            onOpenInBrowser = { openInBrowser(context, activeLink.url) },
+            onOpenInBrowser = { openUrlWithPreference(context, activeLink.url, uiState.useCustomTabs) },
             onDismiss = {
                 showReaderSheet = false
                 viewModel.resetReader()
+            }
+        )
+    }
+
+    if (showMoveFolderDialog && activeLink != null) {
+        AlertDialog(
+            onDismissRequest = { showMoveFolderDialog = false },
+            containerColor = surfaces.cardContainer,
+            shape = RoundedCornerShape(28.dp),
+            title = { Text("Move to Folder") },
+            text = {
+                Column {
+                    TextButton(onClick = {
+                        viewModel.assignFolder(activeLink, null)
+                        showMoveFolderDialog = false
+                    }) {
+                        Text("No Folder")
+                    }
+                    uiState.folders.forEach { folder ->
+                        TextButton(onClick = {
+                            viewModel.assignFolder(activeLink, folder.id)
+                            showMoveFolderDialog = false
+                        }) {
+                            Text(folder.name)
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showMoveFolderDialog = false }) { Text("Cancel") }
             }
         )
     }

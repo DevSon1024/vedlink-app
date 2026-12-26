@@ -1,5 +1,7 @@
 package com.devson.vedlink.ui.screens.notes
 
+import android.content.Intent
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -13,6 +15,7 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.PushPin
+import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -34,6 +37,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import kotlinx.coroutines.delay
@@ -50,6 +54,7 @@ fun NoteEditorScreen(
     viewModel: NotesViewModel = hiltViewModel()
 ) {
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
     var currentNoteId by remember { mutableStateOf(noteId?.takeIf { it > 0L }) }
     var title by remember { mutableStateOf("") }
     var content by remember { mutableStateOf("") }
@@ -85,6 +90,15 @@ fun NoteEditorScreen(
         content.trim().takeIf { it.isNotBlank() }?.split(Regex("\\s+"))?.size ?: 0
     }
 
+    val saveAndExit: () -> Unit = {
+        scope.launch {
+            viewModel.saveNote(currentNoteId, title, content, isPinned)
+            onNavigateBack()
+        }
+    }
+
+    BackHandler(onBack = saveAndExit)
+
     val surfaces = MaterialTheme.appSurfaces
 
     Scaffold(
@@ -96,16 +110,27 @@ fun NoteEditorScreen(
                 ),
                 title = { Text(if (currentNoteId == null) "New Note" else "Edit Note") },
                 navigationIcon = {
-                    IconButton(onClick = {
-                        scope.launch {
-                            viewModel.saveNote(currentNoteId, title, content, isPinned)
-                            onNavigateBack()
-                        }
-                    }) {
+                    IconButton(onClick = saveAndExit) {
                         Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
                     }
                 },
                 actions = {
+                    IconButton(
+                        enabled = title.isNotBlank() || content.isNotBlank(),
+                        onClick = {
+                            val shareBody = buildString {
+                                if (title.isNotBlank()) appendLine(title.trim())
+                                if (content.isNotBlank()) append(content.trim())
+                            }
+                            val intent = Intent(Intent.ACTION_SEND).apply {
+                                type = "text/plain"
+                                putExtra(Intent.EXTRA_TEXT, shareBody)
+                            }
+                            context.startActivity(Intent.createChooser(intent, "Share note"))
+                        }
+                    ) {
+                        Icon(Icons.Rounded.Share, contentDescription = "Share Note")
+                    }
                     IconButton(onClick = { isPinned = !isPinned }) {
                         Icon(
                             imageVector = if (isPinned) Icons.Rounded.PushPin else Icons.Outlined.PushPin,
@@ -113,12 +138,7 @@ fun NoteEditorScreen(
                             tint = if (isPinned) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
                         )
                     }
-                    IconButton(onClick = {
-                        scope.launch {
-                            viewModel.saveNote(currentNoteId, title, content, isPinned)
-                            onNavigateBack()
-                        }
-                    }) {
+                    IconButton(onClick = saveAndExit) {
                         Icon(Icons.Rounded.Check, contentDescription = "Save")
                     }
                 }

@@ -9,6 +9,7 @@ import coil.imageLoader
 import com.devson.vedlink.data.backup.BackupManager
 import com.devson.vedlink.data.preferences.AppPreferences
 import com.devson.vedlink.data.preferences.ThemeMode
+import com.devson.vedlink.data.repository.LinkRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
@@ -28,6 +29,8 @@ data class SettingsUiState(
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val dynamicColor: Boolean = false,
     val liquidGlassNavBar: Boolean = true,
+    val useCustomTabs: Boolean = true,
+    val missingMetadataCount: Int = 0,
     val cacheSizeBytes: Long = 0L,
     val isBusy: Boolean = false
 )
@@ -36,7 +39,8 @@ data class SettingsUiState(
 class SettingsViewModel @Inject constructor(
     @ApplicationContext private val context: Context,
     private val appPreferences: AppPreferences,
-    private val backupManager: BackupManager
+    private val backupManager: BackupManager,
+    private val linkRepository: LinkRepository
 ) : ViewModel() {
 
     private val cacheSizeBytes = MutableStateFlow(0L)
@@ -48,15 +52,19 @@ class SettingsViewModel @Inject constructor(
         appPreferences.themeMode,
         appPreferences.dynamicColor,
         appPreferences.liquidGlassNavBar,
+        appPreferences.useCustomTabs,
+        linkRepository.getMissingMetadataCount(),
         cacheSizeBytes,
         isBusy
-    ) { theme, dynamic, liquidGlass, cache, busy ->
+    ) { values ->
         SettingsUiState(
-            themeMode = theme,
-            dynamicColor = dynamic,
-            liquidGlassNavBar = liquidGlass,
-            cacheSizeBytes = cache,
-            isBusy = busy
+            themeMode = values[0] as ThemeMode,
+            dynamicColor = values[1] as Boolean,
+            liquidGlassNavBar = values[2] as Boolean,
+            useCustomTabs = values[3] as Boolean,
+            missingMetadataCount = values[4] as Int,
+            cacheSizeBytes = values[5] as Long,
+            isBusy = values[6] as Boolean
         )
     }.stateIn(
         scope = viewModelScope,
@@ -80,6 +88,14 @@ class SettingsViewModel @Inject constructor(
         appPreferences.setLiquidGlassNavBar(enabled)
     }
 
+    fun setUseCustomTabs(enabled: Boolean) = viewModelScope.launch {
+        appPreferences.setUseCustomTabs(enabled)
+    }
+
+    fun fetchMissingPreviews() = runBackupTask("Refreshed missing previews") {
+        linkRepository.refreshAllMissingMetadata()
+    }
+
     fun refreshCacheSize() = viewModelScope.launch {
         val bytes = withContext(Dispatchers.IO) {
             directorySize(File(context.cacheDir, "image_cache"))
@@ -94,7 +110,7 @@ class SettingsViewModel @Inject constructor(
             context.imageLoader.diskCache?.clear()
         }
         refreshCacheSize()
-        _events.emit("Preview cache cleared")
+        _events.emit("Image cache cleared")
     }
 
     fun exportJson(uri: Uri) = runBackupTask("Exported JSON backup") {
