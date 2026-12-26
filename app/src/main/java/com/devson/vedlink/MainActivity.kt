@@ -113,7 +113,7 @@ class MainActivity : ComponentActivity() {
                     Screen.Settings.route
                 )
 
-                val navScrollBehavior = rememberFloatingNavScrollBehavior(enabled = showBottomBar)
+                val navScrollBehavior = rememberFloatingNavScrollBehavior(enabled = false)
                 LaunchedEffect(currentRoute) {
                     navScrollBehavior.expand()
                 }
