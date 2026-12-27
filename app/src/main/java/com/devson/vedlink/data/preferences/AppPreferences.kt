@@ -53,6 +53,7 @@ class AppPreferences @Inject constructor(
         val FOLDER_GRID_COLUMNS = intPreferencesKey("folder_grid_columns")
         val LIQUID_GLASS_NAV_BAR = booleanPreferencesKey("liquid_glass_nav_bar")
         val USE_CUSTOM_TABS = booleanPreferencesKey("use_custom_tabs")
+        val SMART_FEATURES_ENABLED = booleanPreferencesKey("smart_features_enabled")
     }
 
     val themeMode: Flow<ThemeMode> = context.appDataStore.data.map { prefs ->
@@ -111,6 +112,10 @@ class AppPreferences @Inject constructor(
         prefs[Keys.USE_CUSTOM_TABS] ?: true
     }
 
+    val smartFeaturesEnabled: Flow<Boolean> = context.appDataStore.data.map { prefs ->
+        prefs[Keys.SMART_FEATURES_ENABLED] ?: false
+    }
+
     suspend fun setThemeMode(mode: ThemeMode) {
         context.appDataStore.edit { it[Keys.THEME_MODE] = mode.name }
     }
@@ -161,5 +166,9 @@ class AppPreferences @Inject constructor(
 
     suspend fun setUseCustomTabs(enabled: Boolean) {
         context.appDataStore.edit { it[Keys.USE_CUSTOM_TABS] = enabled }
+    }
+
+    suspend fun setSmartFeaturesEnabled(enabled: Boolean) {
+        context.appDataStore.edit { it[Keys.SMART_FEATURES_ENABLED] = enabled }
     }
 }

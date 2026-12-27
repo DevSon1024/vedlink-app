@@ -203,6 +203,10 @@ dependencies {
     // Google Code Scanner (Zero-bloat QR scanning via Play Services)
     implementation(libs.play.services.code.scanner)
 
+    // ML Kit GenAI Summarization (Gemini Nano via AICore)
+    implementation(libs.mlkit.genai.summarization)
+    implementation(libs.kotlinx.coroutines.guava)
+
     // Testing
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.8.1")

@@ -3,6 +3,8 @@ package com.devson.vedlink.ui.screens.details
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.devson.vedlink.data.ai.AiFeatureState
+import com.devson.vedlink.data.ai.OnDeviceSummarizer
 import com.devson.vedlink.data.local.entity.FolderEntity
 import com.devson.vedlink.data.local.entity.LinkEntity
 import com.devson.vedlink.data.local.entity.MetadataStatus
@@ -25,6 +27,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
@@ -33,6 +36,13 @@ sealed interface ReaderUiState {
     data object Loading : ReaderUiState
     data class Success(val article: ReaderArticle) : ReaderUiState
     data object Error : ReaderUiState
+}
+
+sealed interface ArticleSummaryUiState {
+    data object Idle : ArticleSummaryUiState
+    data object Loading : ArticleSummaryUiState
+    data class Success(val summary: String) : ArticleSummaryUiState
+    data class Error(val message: String) : ArticleSummaryUiState
 }
 
 data class LinkDetailsUiState(
@@ -44,7 +54,10 @@ data class LinkDetailsUiState(
     val allTags: List<TagEntity> = emptyList(),
     val useCustomTabs: Boolean = true,
     val isRefreshingMetadata: Boolean = false,
-    val readerState: ReaderUiState = ReaderUiState.Idle
+    val readerState: ReaderUiState = ReaderUiState.Idle,
+    val smartFeaturesEnabled: Boolean = false,
+    val aiFeatureState: AiFeatureState = AiFeatureState.Unavailable,
+    val summaryState: ArticleSummaryUiState = ArticleSummaryUiState.Idle
 )
 
 @HiltViewModel
@@ -56,6 +69,7 @@ class LinkDetailsViewModel @Inject constructor(
     private val metadataFetcher: LinkMetadataFetcher,
     private val readerExtractor: ReaderExtractor,
     private val urlSanitizer: UrlSanitizer,
+    private val onDeviceSummarizer: OnDeviceSummarizer,
     appPreferences: AppPreferences
 ) : ViewModel() {
 
@@ -63,10 +77,49 @@ class LinkDetailsViewModel @Inject constructor(
     private val activeLinkId = MutableStateFlow(initialLinkId)
     private val isRefreshingMetadata = MutableStateFlow(false)
     private val readerState = MutableStateFlow<ReaderUiState>(ReaderUiState.Idle)
+    private val aiFeatureState = MutableStateFlow<AiFeatureState>(AiFeatureState.Unavailable)
+    private val summaryCache = MutableStateFlow<Map<Long, String>>(emptyMap())
+    private val summaryLoadingLinkId = MutableStateFlow<Long?>(null)
+    private val summaryError = MutableStateFlow<Pair<Long, String>?>(null)
+
+    init {
+        viewModelScope.launch {
+            appPreferences.smartFeaturesEnabled.collect { enabled ->
+                aiFeatureState.value = if (enabled) {
+                    onDeviceSummarizer.checkStatus()
+                } else {
+                    AiFeatureState.Unavailable
+                }
+            }
+        }
+    }
 
     @OptIn(ExperimentalCoroutinesApi::class)
     private val activeLinkTagsFlow = activeLinkId.flatMapLatest { id ->
         if (id > 0L) tagRepository.getTagsForLink(id) else flowOf(emptyList())
+    }
+
+    private val summaryStateFlow = combine(
+        activeLinkId,
+        summaryCache,
+        summaryLoadingLinkId,
+        summaryError
+    ) { currentId, cache, loadingId, err ->
+        val cached = cache[currentId]
+        when {
+            loadingId == currentId -> ArticleSummaryUiState.Loading
+            cached != null -> ArticleSummaryUiState.Success(cached)
+            err != null && err.first == currentId -> ArticleSummaryUiState.Error(err.second)
+            else -> ArticleSummaryUiState.Idle
+        }
+    }
+
+    private val aiUiFlow = combine(
+        appPreferences.smartFeaturesEnabled,
+        aiFeatureState,
+        summaryStateFlow
+    ) { enabled, aiState, summary ->
+        Triple(enabled, aiState, summary)
     }
 
     val uiState: StateFlow<LinkDetailsUiState> = combine(
@@ -77,7 +130,8 @@ class LinkDetailsViewModel @Inject constructor(
         tagRepository.getAllTags(),
         appPreferences.useCustomTabs,
         isRefreshingMetadata,
-        readerState
+        readerState,
+        aiUiFlow
     ) { values ->
         @Suppress("UNCHECKED_CAST")
         val links = values[0] as List<LinkEntity>
@@ -91,6 +145,9 @@ class LinkDetailsViewModel @Inject constructor(
         val useCustomTabs = values[5] as Boolean
         val refreshing = values[6] as Boolean
         val reader = values[7] as ReaderUiState
+        @Suppress("UNCHECKED_CAST")
+        val aiTriple = values[8] as Triple<Boolean, AiFeatureState, ArticleSummaryUiState>
+        val (smartEnabled, aiState, summaryState) = aiTriple
 
         val initialIdx = links.indexOfFirst { it.id == initialLinkId }.coerceAtLeast(0)
         val active = links.firstOrNull { it.id == currentId } ?: links.getOrNull(initialIdx)
@@ -104,7 +161,10 @@ class LinkDetailsViewModel @Inject constructor(
             allTags = allTags,
             useCustomTabs = useCustomTabs,
             isRefreshingMetadata = refreshing,
-            readerState = reader
+            readerState = reader,
+            smartFeaturesEnabled = smartEnabled,
+            aiFeatureState = aiState,
+            summaryState = summaryState
         )
     }.stateIn(
         scope = viewModelScope,
@@ -233,5 +293,31 @@ class LinkDetailsViewModel @Inject constructor(
 
     fun resetReader() {
         readerState.value = ReaderUiState.Idle
+    }
+
+    fun summarizeArticle(linkId: Long, articleText: String) = viewModelScope.launch {
+        if (summaryCache.value.containsKey(linkId)) return@launch
+        summaryError.value = null
+        summaryLoadingLinkId.value = linkId
+        val result = onDeviceSummarizer.summarizeArticle(articleText)
+        summaryLoadingLinkId.value = null
+        result.fold(
+            onSuccess = { summary ->
+                summaryCache.update { it + (linkId to summary) }
+            },
+            onFailure = { err ->
+                summaryError.value = linkId to (err.message ?: "Unable to summarize this article")
+            }
+        )
+    }
+
+    fun appendSummaryToNote(link: LinkEntity, summary: String) = viewModelScope.launch {
+        val existing = link.personalNote?.trim().orEmpty()
+        val updatedNote = if (existing.isBlank()) {
+            summary.trim()
+        } else {
+            "$existing\n\n${summary.trim()}"
+        }
+        linkRepository.updateLink(link.copy(personalNote = updatedNote))
     }
 }

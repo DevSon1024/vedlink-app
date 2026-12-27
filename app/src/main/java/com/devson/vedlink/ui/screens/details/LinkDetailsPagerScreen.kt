@@ -280,6 +280,19 @@ fun LinkDetailsPagerScreen(
     if (showReaderSheet && activeLink != null) {
         ReaderSheet(
             readerState = uiState.readerState,
+            smartFeaturesEnabled = uiState.smartFeaturesEnabled,
+            aiFeatureState = uiState.aiFeatureState,
+            summaryState = uiState.summaryState,
+            onSummarize = { articleBody ->
+                viewModel.summarizeArticle(activeLink.id, articleBody)
+            },
+            onCopySummary = { summary ->
+                copyToClipboard(context, summary)
+            },
+            onSaveSummaryToNote = { summary ->
+                viewModel.appendSummaryToNote(activeLink, summary)
+                Toast.makeText(context, "Saved to Link Note", Toast.LENGTH_SHORT).show()
+            },
             onOpenInBrowser = { openUrlWithPreference(context, activeLink.url, uiState.useCustomTabs) },
             onDismiss = {
                 showReaderSheet = false

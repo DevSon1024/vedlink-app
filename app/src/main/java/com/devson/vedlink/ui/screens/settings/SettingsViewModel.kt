@@ -6,6 +6,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import coil.annotation.ExperimentalCoilApi
 import coil.imageLoader
+import com.devson.vedlink.data.ai.AiFeatureState
+import com.devson.vedlink.data.ai.OnDeviceSummarizer
 import com.devson.vedlink.data.backup.BackupManager
 import com.devson.vedlink.data.preferences.AppPreferences
 import com.devson.vedlink.data.preferences.ThemeMode
@@ -30,6 +32,8 @@ data class SettingsUiState(
     val dynamicColor: Boolean = false,
     val liquidGlassNavBar: Boolean = true,
     val useCustomTabs: Boolean = true,
+    val smartFeaturesEnabled: Boolean = false,
+    val aiFeatureState: AiFeatureState = AiFeatureState.Checking,
     val missingMetadataCount: Int = 0,
     val cacheSizeBytes: Long = 0L,
     val isBusy: Boolean = false
@@ -40,11 +44,13 @@ class SettingsViewModel @Inject constructor(
     @ApplicationContext private val context: Context,
     private val appPreferences: AppPreferences,
     private val backupManager: BackupManager,
-    private val linkRepository: LinkRepository
+    private val linkRepository: LinkRepository,
+    private val onDeviceSummarizer: OnDeviceSummarizer
 ) : ViewModel() {
 
     private val cacheSizeBytes = MutableStateFlow(0L)
     private val isBusy = MutableStateFlow(false)
+    private val aiFeatureState = MutableStateFlow<AiFeatureState>(AiFeatureState.Checking)
     private val _events = MutableSharedFlow<String>()
     val events = _events.asSharedFlow()
 
@@ -53,6 +59,8 @@ class SettingsViewModel @Inject constructor(
         appPreferences.dynamicColor,
         appPreferences.liquidGlassNavBar,
         appPreferences.useCustomTabs,
+        appPreferences.smartFeaturesEnabled,
+        aiFeatureState,
         linkRepository.getMissingMetadataCount(),
         cacheSizeBytes,
         isBusy
@@ -62,9 +70,11 @@ class SettingsViewModel @Inject constructor(
             dynamicColor = values[1] as Boolean,
             liquidGlassNavBar = values[2] as Boolean,
             useCustomTabs = values[3] as Boolean,
-            missingMetadataCount = values[4] as Int,
-            cacheSizeBytes = values[5] as Long,
-            isBusy = values[6] as Boolean
+            smartFeaturesEnabled = values[4] as Boolean,
+            aiFeatureState = values[5] as AiFeatureState,
+            missingMetadataCount = values[6] as Int,
+            cacheSizeBytes = values[7] as Long,
+            isBusy = values[8] as Boolean
         )
     }.stateIn(
         scope = viewModelScope,
@@ -74,6 +84,25 @@ class SettingsViewModel @Inject constructor(
 
     init {
         refreshCacheSize()
+        refreshAiFeatureStatus()
+    }
+
+    fun refreshAiFeatureStatus() = viewModelScope.launch {
+        aiFeatureState.value = AiFeatureState.Checking
+        aiFeatureState.value = onDeviceSummarizer.checkStatus()
+    }
+
+    fun setSmartFeaturesEnabled(enabled: Boolean) = viewModelScope.launch {
+        appPreferences.setSmartFeaturesEnabled(enabled)
+        if (enabled) {
+            aiFeatureState.value = onDeviceSummarizer.checkStatus()
+        }
+    }
+
+    fun downloadAiModel() = viewModelScope.launch {
+        onDeviceSummarizer.downloadModel().collect { state ->
+            aiFeatureState.value = state
+        }
     }
 
     fun setThemeMode(mode: ThemeMode) = viewModelScope.launch {
