@@ -2,6 +2,7 @@ package com.devson.vedlink.ui.screens.links
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.devson.vedlink.data.ai.SemanticSearchEngine
 import com.devson.vedlink.data.local.entity.FolderEntity
 import com.devson.vedlink.data.local.entity.LinkEntity
 import com.devson.vedlink.data.local.entity.MetadataStatus
@@ -22,10 +23,13 @@ import com.devson.vedlink.ui.components.LinkCardDisplayOptions
 import com.devson.vedlink.ui.components.LinkUiItem
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -63,12 +67,33 @@ class LinksViewModel @Inject constructor(
     private val appPreferences: AppPreferences,
     private val metadataFetcher: LinkMetadataFetcher,
     private val smartProviderResolver: SmartProviderResolver,
-    private val urlSanitizer: UrlSanitizer
+    private val urlSanitizer: UrlSanitizer,
+    private val semanticSearchEngine: SemanticSearchEngine
 ) : ViewModel() {
 
     private val searchQuery = MutableStateFlow("")
     private val activeFilter = MutableStateFlow<LinkFilter>(LinkFilter.All)
+    private val semanticMatchedIds = MutableStateFlow<List<Long>>(emptyList())
     private val dateFormatter = SimpleDateFormat("MMM d", Locale.getDefault())
+
+    init {
+        @OptIn(FlowPreview::class)
+        viewModelScope.launch {
+            combine(
+                searchQuery.debounce(300),
+                appPreferences.semanticSearchEnabled
+            ) { query, enabled -> query.trim() to enabled }
+                .distinctUntilChanged()
+                .collect { (trimmed, enabled) ->
+                    semanticMatchedIds.value = if (enabled && trimmed.length >= 3) {
+                        runCatching { semanticSearchEngine.searchByMeaning(trimmed) }
+                            .getOrDefault(emptyList())
+                    } else {
+                        emptyList()
+                    }
+                }
+        }
+    }
 
     private val displayOptionsFlow = combine(
         appPreferences.showFavicon,
@@ -115,14 +140,24 @@ class LinksViewModel @Inject constructor(
         tags to tagsByLinkId
     }
 
+    private val searchFilterFlow = combine(
+        searchQuery,
+        activeFilter,
+        semanticMatchedIds,
+        appPreferences.semanticSearchEnabled
+    ) { q, f, semanticIds, semanticEnabled ->
+        SearchSlice(q, f, semanticIds, semanticEnabled)
+    }
+
     val uiState: StateFlow<LinksUiState> = combine(
         baseLinksFlow,
         folderRepository.getAllFolders(),
         tagsMappingFlow,
         viewPrefsFlow,
-        combine(searchQuery, activeFilter) { q, f -> q to f }
-    ) { entities, folders, (tags, tagsByLinkId), prefs, (query, filter) ->
+        searchFilterFlow
+    ) { entities, folders, (tags, tagsByLinkId), prefs, searchSlice ->
         val (layoutMode, gridColumns, sortOrder, displayOptions) = prefs
+        val (query, filter, semanticIds, semanticEnabled) = searchSlice
         val trimmedQuery = query.trim()
 
         val filteredByType = when (filter) {
@@ -137,7 +172,7 @@ class LinksViewModel @Inject constructor(
         val searched = if (trimmedQuery.isBlank()) {
             mapped
         } else {
-            mapped.filter { item ->
+            val keywordMatches = mapped.filter { item ->
                 item.title.contains(trimmedQuery, ignoreCase = true) ||
                     item.url.contains(trimmedQuery, ignoreCase = true) ||
                     item.domain.contains(trimmedQuery, ignoreCase = true) ||
@@ -145,13 +180,27 @@ class LinksViewModel @Inject constructor(
                     item.personalNote.orEmpty().contains(trimmedQuery, ignoreCase = true) ||
                     item.tags.any { it.contains(trimmedQuery, ignoreCase = true) }
             }
+            if (semanticEnabled && trimmedQuery.length >= 3 && semanticIds.isNotEmpty()) {
+                val keywordIds = keywordMatches.map { it.id }.toSet()
+                val byId = mapped.associateBy { it.id }
+                val semanticExtras = semanticIds.mapNotNull { id ->
+                    if (id !in keywordIds) byId[id] else null
+                }
+                keywordMatches + semanticExtras
+            } else {
+                keywordMatches
+            }
         }
 
-        val sorted = when (sortOrder) {
-            SortOrder.NEWEST -> searched.sortedByDescending { it.createdAt }
-            SortOrder.OLDEST -> searched.sortedBy { it.createdAt }
-            SortOrder.TITLE_AZ -> searched.sortedBy { it.title.lowercase() }
-            SortOrder.DOMAIN -> searched.sortedBy { it.domain.lowercase() }
+        val sorted = if (trimmedQuery.isNotBlank() && semanticEnabled && semanticIds.isNotEmpty()) {
+            searched
+        } else {
+            when (sortOrder) {
+                SortOrder.NEWEST -> searched.sortedByDescending { it.createdAt }
+                SortOrder.OLDEST -> searched.sortedBy { it.createdAt }
+                SortOrder.TITLE_AZ -> searched.sortedBy { it.title.lowercase() }
+                SortOrder.DOMAIN -> searched.sortedBy { it.domain.lowercase() }
+            }
         }
 
         LinksUiState(
@@ -342,4 +391,11 @@ class LinksViewModel @Inject constructor(
     }
 
     private data class Quad<A, B, C, D>(val a: A, val b: B, val c: C, val d: D)
+
+    private data class SearchSlice(
+        val query: String,
+        val filter: LinkFilter,
+        val semanticIds: List<Long>,
+        val semanticEnabled: Boolean
+    )
 }

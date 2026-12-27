@@ -18,6 +18,8 @@ import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.Psychology
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Storage
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
@@ -198,6 +200,40 @@ fun SettingsScreen(
                                 }
                             }
                         }
+                    }
+                }
+
+                val showSemanticToggle = uiState.semanticFeatureState is AiFeatureState.Available ||
+                    uiState.semanticFeatureState is AiFeatureState.Downloadable ||
+                    uiState.semanticFeatureState is AiFeatureState.Downloading
+
+                if (showSemanticToggle) {
+                    ExpressiveSegmentedRow(
+                        title = "Semantic Search (Search by Meaning)",
+                        subtitle = "Find saved links by intent offline using EmbeddingGemma 2",
+                        icon = Icons.Rounded.Psychology,
+                        iconContainerColor = MaterialTheme.colorScheme.secondaryContainer,
+                        iconTint = MaterialTheme.colorScheme.onSecondaryContainer,
+                        trailingContent = {
+                            Switch(
+                                checked = uiState.semanticSearchEnabled,
+                                onCheckedChange = viewModel::setSemanticSearchEnabled
+                            )
+                        },
+                        onClick = {
+                            viewModel.setSemanticSearchEnabled(!uiState.semanticSearchEnabled)
+                        }
+                    )
+
+                    if (uiState.semanticSearchEnabled) {
+                        ExpressiveSegmentedRow(
+                            title = "Rebuild Search Index",
+                            subtitle = "${uiState.semanticIndexedCount} links indexed",
+                            icon = Icons.Rounded.Refresh,
+                            iconContainerColor = MaterialTheme.colorScheme.tertiaryContainer,
+                            iconTint = MaterialTheme.colorScheme.onTertiaryContainer,
+                            onClick = viewModel::rebuildSemanticIndex
+                        )
                     }
                 }
             }
