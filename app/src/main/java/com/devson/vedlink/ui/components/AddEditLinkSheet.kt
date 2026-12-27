@@ -2,6 +2,7 @@ package com.devson.vedlink.ui.components
 
 import android.content.ClipboardManager
 import android.content.Context
+import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -27,6 +28,7 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentPaste
 import androidx.compose.material.icons.rounded.CreateNewFolder
 import androidx.compose.material.icons.rounded.Language
+import androidx.compose.material.icons.rounded.QrCodeScanner
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Restore
 import androidx.compose.material3.AlertDialog
@@ -68,6 +70,7 @@ import com.devson.vedlink.data.local.entity.FolderEntity
 import com.devson.vedlink.data.local.entity.TagEntity
 import com.devson.vedlink.data.network.LinkMetadata
 import com.devson.vedlink.ui.theme.appSurfaces
+import com.devson.vedlink.ui.util.QrLinkScanner
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -80,6 +83,7 @@ fun AddEditLinkSheet(
     onFetchPreview: suspend (String) -> LinkMetadata?,
     onSanitizeClipboard: (String?) -> String?,
     onCreateFolderInline: (suspend (String) -> Long?)? = null,
+    initialUrl: String? = null,
     onSave: (
         url: String,
         title: String?,
@@ -97,7 +101,7 @@ fun AddEditLinkSheet(
     val surfaces = MaterialTheme.appSurfaces
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
-    var url by remember(editingLink) { mutableStateOf(editingLink?.url ?: "") }
+    var url by remember(editingLink, initialUrl) { mutableStateOf(editingLink?.url ?: initialUrl.orEmpty()) }
     var title by remember(editingLink) { mutableStateOf(editingLink?.title ?: "") }
     var description by remember(editingLink) { mutableStateOf(editingLink?.description ?: "") }
     var previewImageUrl by remember(editingLink) { mutableStateOf(editingLink?.previewImageUrl ?: "") }
@@ -189,6 +193,28 @@ fun AddEditLinkSheet(
                         Icon(Icons.Rounded.ContentPaste, contentDescription = null, modifier = Modifier.size(16.dp))
                     }
                 )
+
+                IconButton(
+                    onClick = {
+                        QrLinkScanner.scanQrUrl(
+                            context = context,
+                            onUrlScanned = { scannedUrl ->
+                                url = scannedUrl
+                                if (editingLink != null) {
+                                    scope.launch { triggerFetch(scannedUrl) }
+                                }
+                            },
+                            onNonUrlScanned = {
+                                Toast.makeText(context, "Scanned QR does not contain a valid URL", Toast.LENGTH_SHORT).show()
+                            },
+                            onError = { message ->
+                                Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+                            }
+                        )
+                    }
+                ) {
+                    Icon(Icons.Rounded.QrCodeScanner, contentDescription = "Scan QR")
+                }
 
                 AssistChip(
                     enabled = url.isNotBlank() && !isFetchingPreview,

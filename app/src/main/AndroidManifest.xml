@@ -20,6 +20,11 @@
         android:theme="@style/Theme.VedLink"
         tools:targetApi="31">
 
+        <!-- Play Services Code Scanner module auto-download -->
+        <meta-data
+            android:name="com.google.mlkit.vision.DEPENDENCIES"
+            android:value="barcode_ui" />
+
         <!-- Main Activity -->
         <activity
             android:name=".MainActivity"

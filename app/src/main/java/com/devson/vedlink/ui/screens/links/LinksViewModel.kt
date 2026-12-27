@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.devson.vedlink.data.local.entity.FolderEntity
 import com.devson.vedlink.data.local.entity.LinkEntity
 import com.devson.vedlink.data.local.entity.MetadataStatus
+import com.devson.vedlink.data.local.entity.NoteEntity
 import com.devson.vedlink.data.local.entity.TagEntity
 import com.devson.vedlink.data.network.LinkMetadata
 import com.devson.vedlink.data.network.LinkMetadataFetcher
@@ -15,6 +16,7 @@ import com.devson.vedlink.data.preferences.LayoutMode
 import com.devson.vedlink.data.preferences.SortOrder
 import com.devson.vedlink.data.repository.FolderRepository
 import com.devson.vedlink.data.repository.LinkRepository
+import com.devson.vedlink.data.repository.NoteRepository
 import com.devson.vedlink.data.repository.TagRepository
 import com.devson.vedlink.ui.components.LinkCardDisplayOptions
 import com.devson.vedlink.ui.components.LinkUiItem
@@ -57,6 +59,7 @@ class LinksViewModel @Inject constructor(
     private val linkRepository: LinkRepository,
     private val folderRepository: FolderRepository,
     private val tagRepository: TagRepository,
+    private val noteRepository: NoteRepository,
     private val appPreferences: AppPreferences,
     private val metadataFetcher: LinkMetadataFetcher,
     private val smartProviderResolver: SmartProviderResolver,
@@ -231,6 +234,18 @@ class LinksViewModel @Inject constructor(
     }
 
     fun sanitizeUrl(raw: String?): String? = urlSanitizer.extractFirstUrl(raw)
+
+    fun saveTextAsNote(content: String) = viewModelScope.launch {
+        val clean = content.trim()
+        if (clean.isBlank()) return@launch
+        val firstLine = clean.lineSequence().firstOrNull()?.take(60).orEmpty()
+        noteRepository.insertNote(
+            NoteEntity(
+                title = firstLine.ifBlank { "Scanned Note" },
+                content = clean
+            )
+        )
+    }
 
     fun saveLink(
         editingId: Long?,

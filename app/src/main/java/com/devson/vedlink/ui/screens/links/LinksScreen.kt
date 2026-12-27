@@ -35,6 +35,7 @@ import androidx.compose.material.icons.automirrored.rounded.Label
 import androidx.compose.material.icons.rounded.BookmarkAdd
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.QrCodeScanner
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.SelectAll
@@ -50,6 +51,10 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextFieldDefaults
@@ -61,6 +66,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -82,6 +88,8 @@ import com.devson.vedlink.ui.components.LinkUiItem
 import com.devson.vedlink.ui.components.LinkViewSettingsSheet
 import com.devson.vedlink.ui.components.SelectionBarState
 import com.devson.vedlink.ui.theme.appSurfaces
+import com.devson.vedlink.ui.util.QrLinkScanner
+import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -111,6 +119,9 @@ fun LinksScreen(
     var showViewSettings by rememberSaveable { mutableStateOf(false) }
     var showAddEditSheet by rememberSaveable { mutableStateOf(false) }
     var editingLink by remember { mutableStateOf<LinkUiItem?>(null) }
+    var prefilledUrl by rememberSaveable { mutableStateOf<String?>(null) }
+    val snackbarHostState = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
 
     var folderMoveTargets by remember { mutableStateOf<List<Long>?>(null) }
     var showBulkTagDialog by rememberSaveable { mutableStateOf(false) }
@@ -169,6 +180,7 @@ fun LinksScreen(
     Scaffold(
         containerColor = surfaces.pageBackground,
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
+        snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             if (isSelectionMode) {
                 TopAppBar(
@@ -242,6 +254,38 @@ fun LinksScreen(
                     colors = TopAppBarDefaults.topAppBarColors(containerColor = surfaces.pageBackground),
                     title = { Text("Links") },
                     actions = {
+                        IconButton(onClick = {
+                            QrLinkScanner.scanQrUrl(
+                                context = context,
+                                onUrlScanned = { scannedUrl ->
+                                    editingLink = null
+                                    prefilledUrl = scannedUrl
+                                    showAddEditSheet = true
+                                },
+                                onNonUrlScanned = { rawText ->
+                                    copyTextToClipboard(context, rawText)
+                                    scope.launch {
+                                        val result = snackbarHostState.showSnackbar(
+                                            message = "Copied text: ${rawText.take(40)}",
+                                            actionLabel = "Save Note",
+                                            withDismissAction = true,
+                                            duration = SnackbarDuration.Long
+                                        )
+                                        if (result == SnackbarResult.ActionPerformed) {
+                                            viewModel.saveTextAsNote(rawText)
+                                            Toast.makeText(context, "Saved as note", Toast.LENGTH_SHORT).show()
+                                        }
+                                    }
+                                },
+                                onError = { message ->
+                                    scope.launch {
+                                        snackbarHostState.showSnackbar(message)
+                                    }
+                                }
+                            )
+                        }) {
+                            Icon(Icons.Rounded.QrCodeScanner, contentDescription = "Scan QR")
+                        }
                         IconButton(onClick = { isSearchActive = true }) {
                             Icon(Icons.Rounded.Search, contentDescription = "Search")
                         }
@@ -480,6 +524,7 @@ fun LinksScreen(
             onFetchPreview = viewModel::fetchPreview,
             onSanitizeClipboard = viewModel::sanitizeUrl,
             onCreateFolderInline = viewModel::createFolderInline,
+            initialUrl = prefilledUrl,
             onSave = { url, title, desc, img, fav, folderId, note, tagNames ->
                 viewModel.saveLink(
                     editingId = editingLink?.id,
@@ -497,6 +542,7 @@ fun LinksScreen(
             onDismiss = {
                 showAddEditSheet = false
                 editingLink = null
+                prefilledUrl = null
             }
         )
     }
