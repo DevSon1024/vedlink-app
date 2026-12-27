@@ -29,8 +29,8 @@ android {
         minSdk = 26
 
         targetSdk = 35
-        versionCode = 106
-        versionName = "1.0.6"
+        versionCode = 107
+        versionName = "1.0.7"
 
         vectorDrawables {
             useSupportLibrary = true
@@ -200,12 +200,9 @@ dependencies {
     // Google Code Scanner (Zero-bloat QR scanning via Play Services)
     implementation(libs.play.services.code.scanner)
 
-    // ML Kit GenAI Summarization (Gemini Nano via AICore)
-    implementation(libs.mlkit.genai.summarization)
-    implementation(libs.kotlinx.coroutines.guava)
-
     // ML Kit GenAI Embeddings & AppSearch (Offline Semantic Search)
     implementation(libs.mlkit.genai.embedding)
+    implementation(libs.kotlinx.coroutines.guava)
     implementation(libs.androidx.appsearch)
     implementation(libs.androidx.appsearch.local.storage)
     ksp(libs.androidx.appsearch.compiler)

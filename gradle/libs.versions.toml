@@ -11,7 +11,6 @@ composeBom = "2024.09.00"
 ksp = "2.0.21-1.0.27"
 roomVersion = "2.7.1"
 playServicesCodeScanner = "16.1.0"
-genaiSummarization = "1.0.0-beta1"
 genaiEmbedding = "1.0.0-alpha1"
 appsearch = "1.2.0-alpha01"
 kotlinxCoroutinesGuava = "1.8.1"
@@ -35,7 +34,6 @@ androidx-compose-ui-test-manifest = { group = "androidx.compose.ui", name = "ui-
 androidx-compose-ui-test-junit4 = { group = "androidx.compose.ui", name = "ui-test-junit4" }
 androidx-compose-material3 = { group = "androidx.compose.material3", name = "material3" }
 play-services-code-scanner = { module = "com.google.android.gms:play-services-code-scanner", version.ref = "playServicesCodeScanner" }
-mlkit-genai-summarization = { module = "com.google.mlkit:genai-summarization", version.ref = "genaiSummarization" }
 mlkit-genai-embedding = { module = "com.google.mlkit:genai-embedding", version.ref = "genaiEmbedding" }
 androidx-appsearch = { module = "androidx.appsearch:appsearch", version.ref = "appsearch" }
 androidx-appsearch-local-storage = { module = "androidx.appsearch:appsearch-local-storage", version.ref = "appsearch" }

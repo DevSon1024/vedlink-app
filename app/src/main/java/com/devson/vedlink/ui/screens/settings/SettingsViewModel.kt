@@ -7,7 +7,6 @@ import androidx.lifecycle.viewModelScope
 import coil.annotation.ExperimentalCoilApi
 import coil.imageLoader
 import com.devson.vedlink.data.ai.AiFeatureState
-import com.devson.vedlink.data.ai.OnDeviceSummarizer
 import com.devson.vedlink.data.ai.SemanticSearchEngine
 import com.devson.vedlink.data.backup.BackupManager
 import com.devson.vedlink.data.preferences.AppPreferences
@@ -34,8 +33,6 @@ data class SettingsUiState(
     val dynamicColor: Boolean = false,
     val liquidGlassNavBar: Boolean = true,
     val useCustomTabs: Boolean = true,
-    val smartFeaturesEnabled: Boolean = false,
-    val aiFeatureState: AiFeatureState = AiFeatureState.Checking,
     val semanticSearchEnabled: Boolean = false,
     val semanticFeatureState: AiFeatureState = AiFeatureState.Checking,
     val semanticIndexedCount: Int = 0,
@@ -50,26 +47,22 @@ class SettingsViewModel @Inject constructor(
     private val appPreferences: AppPreferences,
     private val backupManager: BackupManager,
     private val linkRepository: LinkRepository,
-    private val onDeviceSummarizer: OnDeviceSummarizer,
     private val semanticSearchEngine: SemanticSearchEngine,
     private val workManagerHelper: WorkManagerHelper
 ) : ViewModel() {
 
     private val cacheSizeBytes = MutableStateFlow(0L)
     private val isBusy = MutableStateFlow(false)
-    private val aiFeatureState = MutableStateFlow<AiFeatureState>(AiFeatureState.Checking)
     private val semanticFeatureState = MutableStateFlow<AiFeatureState>(AiFeatureState.Checking)
     private val _events = MutableSharedFlow<String>()
     val events = _events.asSharedFlow()
 
     private val aiUiFlow = combine(
-        appPreferences.smartFeaturesEnabled,
-        aiFeatureState,
         appPreferences.semanticSearchEnabled,
         semanticFeatureState,
         appPreferences.semanticIndexedCount
-    ) { smartEnabled, aiState, semanticEnabled, semanticState, indexedCount ->
-        AiSettingsSlice(smartEnabled, aiState, semanticEnabled, semanticState, indexedCount)
+    ) { semanticEnabled, semanticState, indexedCount ->
+        Triple(semanticEnabled, semanticState, indexedCount)
     }
 
     val uiState: StateFlow<SettingsUiState> = combine(
@@ -82,17 +75,16 @@ class SettingsViewModel @Inject constructor(
         cacheSizeBytes,
         isBusy
     ) { values ->
-        val aiSlice = values[4] as AiSettingsSlice
+        @Suppress("UNCHECKED_CAST")
+        val aiTriple = values[4] as Triple<Boolean, AiFeatureState, Int>
         SettingsUiState(
             themeMode = values[0] as ThemeMode,
             dynamicColor = values[1] as Boolean,
             liquidGlassNavBar = values[2] as Boolean,
             useCustomTabs = values[3] as Boolean,
-            smartFeaturesEnabled = aiSlice.smartEnabled,
-            aiFeatureState = aiSlice.aiState,
-            semanticSearchEnabled = aiSlice.semanticEnabled,
-            semanticFeatureState = aiSlice.semanticState,
-            semanticIndexedCount = aiSlice.indexedCount,
+            semanticSearchEnabled = aiTriple.first,
+            semanticFeatureState = aiTriple.second,
+            semanticIndexedCount = aiTriple.third,
             missingMetadataCount = values[5] as Int,
             cacheSizeBytes = values[6] as Long,
             isBusy = values[7] as Boolean
@@ -109,17 +101,8 @@ class SettingsViewModel @Inject constructor(
     }
 
     fun refreshAiFeatureStatus() = viewModelScope.launch {
-        aiFeatureState.value = AiFeatureState.Checking
-        aiFeatureState.value = onDeviceSummarizer.checkStatus()
         semanticFeatureState.value = AiFeatureState.Checking
         semanticFeatureState.value = semanticSearchEngine.checkAvailability()
-    }
-
-    fun setSmartFeaturesEnabled(enabled: Boolean) = viewModelScope.launch {
-        appPreferences.setSmartFeaturesEnabled(enabled)
-        if (enabled) {
-            aiFeatureState.value = onDeviceSummarizer.checkStatus()
-        }
     }
 
     fun setSemanticSearchEnabled(enabled: Boolean) = viewModelScope.launch {
@@ -133,12 +116,6 @@ class SettingsViewModel @Inject constructor(
     fun rebuildSemanticIndex() = viewModelScope.launch {
         workManagerHelper.enqueueSemanticIndex(rebuild = true)
         _events.emit("Rebuilding semantic search index in background")
-    }
-
-    fun downloadAiModel() = viewModelScope.launch {
-        onDeviceSummarizer.downloadModel().collect { state ->
-            aiFeatureState.value = state
-        }
     }
 
     fun setThemeMode(mode: ThemeMode) = viewModelScope.launch {
@@ -213,14 +190,6 @@ class SettingsViewModel @Inject constructor(
             isBusy.value = false
         }
     }
-
-    private data class AiSettingsSlice(
-        val smartEnabled: Boolean,
-        val aiState: AiFeatureState,
-        val semanticEnabled: Boolean,
-        val semanticState: AiFeatureState,
-        val indexedCount: Int
-    )
 
     private fun directorySize(dir: File): Long {
         if (!dir.exists()) return 0L

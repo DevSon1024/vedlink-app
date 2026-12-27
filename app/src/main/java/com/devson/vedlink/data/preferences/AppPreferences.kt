@@ -53,7 +53,6 @@ class AppPreferences @Inject constructor(
         val FOLDER_GRID_COLUMNS = intPreferencesKey("folder_grid_columns")
         val LIQUID_GLASS_NAV_BAR = booleanPreferencesKey("liquid_glass_nav_bar")
         val USE_CUSTOM_TABS = booleanPreferencesKey("use_custom_tabs")
-        val SMART_FEATURES_ENABLED = booleanPreferencesKey("smart_features_enabled")
         val SEMANTIC_SEARCH_ENABLED = booleanPreferencesKey("semantic_search_enabled")
         val SEMANTIC_MODEL_SIGNATURE = stringPreferencesKey("semantic_model_signature")
         val SEMANTIC_OUTPUT_DIMENSION = intPreferencesKey("semantic_output_dimension")
@@ -114,10 +113,6 @@ class AppPreferences @Inject constructor(
 
     val useCustomTabs: Flow<Boolean> = context.appDataStore.data.map { prefs ->
         prefs[Keys.USE_CUSTOM_TABS] ?: true
-    }
-
-    val smartFeaturesEnabled: Flow<Boolean> = context.appDataStore.data.map { prefs ->
-        prefs[Keys.SMART_FEATURES_ENABLED] ?: false
     }
 
     val semanticSearchEnabled: Flow<Boolean> = context.appDataStore.data.map { prefs ->
@@ -186,10 +181,6 @@ class AppPreferences @Inject constructor(
 
     suspend fun setUseCustomTabs(enabled: Boolean) {
         context.appDataStore.edit { it[Keys.USE_CUSTOM_TABS] = enabled }
-    }
-
-    suspend fun setSmartFeaturesEnabled(enabled: Boolean) {
-        context.appDataStore.edit { it[Keys.SMART_FEATURES_ENABLED] = enabled }
     }
 
     suspend fun setSemanticSearchEnabled(enabled: Boolean) {
