@@ -53,10 +53,6 @@ class AppPreferences @Inject constructor(
         val FOLDER_GRID_COLUMNS = intPreferencesKey("folder_grid_columns")
         val LIQUID_GLASS_NAV_BAR = booleanPreferencesKey("liquid_glass_nav_bar")
         val USE_CUSTOM_TABS = booleanPreferencesKey("use_custom_tabs")
-        val SEMANTIC_SEARCH_ENABLED = booleanPreferencesKey("semantic_search_enabled")
-        val SEMANTIC_MODEL_SIGNATURE = stringPreferencesKey("semantic_model_signature")
-        val SEMANTIC_OUTPUT_DIMENSION = intPreferencesKey("semantic_output_dimension")
-        val SEMANTIC_INDEXED_COUNT = intPreferencesKey("semantic_indexed_count")
     }
 
     val themeMode: Flow<ThemeMode> = context.appDataStore.data.map { prefs ->
@@ -115,22 +111,6 @@ class AppPreferences @Inject constructor(
         prefs[Keys.USE_CUSTOM_TABS] ?: true
     }
 
-    val semanticSearchEnabled: Flow<Boolean> = context.appDataStore.data.map { prefs ->
-        prefs[Keys.SEMANTIC_SEARCH_ENABLED] ?: false
-    }
-
-    val semanticModelSignature: Flow<String?> = context.appDataStore.data.map { prefs ->
-        prefs[Keys.SEMANTIC_MODEL_SIGNATURE]
-    }
-
-    val semanticOutputDimension: Flow<Int?> = context.appDataStore.data.map { prefs ->
-        prefs[Keys.SEMANTIC_OUTPUT_DIMENSION]?.takeIf { it > 0 }
-    }
-
-    val semanticIndexedCount: Flow<Int> = context.appDataStore.data.map { prefs ->
-        prefs[Keys.SEMANTIC_INDEXED_COUNT] ?: 0
-    }
-
     suspend fun setThemeMode(mode: ThemeMode) {
         context.appDataStore.edit { it[Keys.THEME_MODE] = mode.name }
     }
@@ -181,28 +161,5 @@ class AppPreferences @Inject constructor(
 
     suspend fun setUseCustomTabs(enabled: Boolean) {
         context.appDataStore.edit { it[Keys.USE_CUSTOM_TABS] = enabled }
-    }
-
-    suspend fun setSemanticSearchEnabled(enabled: Boolean) {
-        context.appDataStore.edit { it[Keys.SEMANTIC_SEARCH_ENABLED] = enabled }
-    }
-
-    suspend fun setSemanticIndexConfig(signature: String?, outputDimension: Int?) {
-        context.appDataStore.edit { prefs ->
-            if (signature != null) {
-                prefs[Keys.SEMANTIC_MODEL_SIGNATURE] = signature
-            } else {
-                prefs.remove(Keys.SEMANTIC_MODEL_SIGNATURE)
-            }
-            if (outputDimension != null && outputDimension > 0) {
-                prefs[Keys.SEMANTIC_OUTPUT_DIMENSION] = outputDimension
-            } else {
-                prefs.remove(Keys.SEMANTIC_OUTPUT_DIMENSION)
-            }
-        }
-    }
-
-    suspend fun setSemanticIndexedCount(count: Int) {
-        context.appDataStore.edit { it[Keys.SEMANTIC_INDEXED_COUNT] = count.coerceAtLeast(0) }
     }
 }

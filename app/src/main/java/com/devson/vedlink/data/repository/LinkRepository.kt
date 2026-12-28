@@ -1,20 +1,17 @@
 package com.devson.vedlink.data.repository
 
 import android.util.Log
-import com.devson.vedlink.data.ai.SemanticSearchEngine
 import com.devson.vedlink.data.local.dao.LinkDao
 import com.devson.vedlink.data.local.entity.LinkEntity
 import com.devson.vedlink.data.local.entity.MetadataStatus
 import com.devson.vedlink.data.network.LinkMetadataFetcher
 import com.devson.vedlink.data.network.UrlSanitizer
-import com.devson.vedlink.data.preferences.AppPreferences
 import com.devson.vedlink.data.worker.WorkManagerHelper
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -24,9 +21,7 @@ class LinkRepository @Inject constructor(
     private val linkDao: LinkDao,
     private val metadataFetcher: LinkMetadataFetcher,
     private val urlSanitizer: UrlSanitizer,
-    private val workManagerHelper: WorkManagerHelper,
-    private val semanticSearchEngine: SemanticSearchEngine,
-    private val appPreferences: AppPreferences
+    private val workManagerHelper: WorkManagerHelper
 ) {
     private val bgScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
@@ -58,32 +53,13 @@ class LinkRepository @Inject constructor(
 
     fun getAllDomains(): Flow<List<String>> = linkDao.getAllDomains()
 
-    suspend fun insertLink(link: LinkEntity): Long = linkDao.insertLink(link).also {
-        scheduleSemanticIndexIfEnabled()
-    }
+    suspend fun insertLink(link: LinkEntity): Long = linkDao.insertLink(link)
 
-    suspend fun updateLink(link: LinkEntity) {
-        linkDao.updateLink(link.copy(updatedAt = System.currentTimeMillis()))
-        scheduleSemanticIndexIfEnabled()
-    }
+    suspend fun updateLink(link: LinkEntity) = linkDao.updateLink(link.copy(updatedAt = System.currentTimeMillis()))
 
-    suspend fun deleteLinkById(id: Long) {
-        linkDao.deleteLinkById(id)
-        bgScope.launch { semanticSearchEngine.removeLink(id) }
-    }
+    suspend fun deleteLinkById(id: Long) = linkDao.deleteLinkById(id)
 
-    suspend fun deleteLinksByIds(ids: List<Long>) {
-        linkDao.deleteLinksByIds(ids)
-        bgScope.launch { semanticSearchEngine.removeLinks(ids) }
-    }
-
-    private fun scheduleSemanticIndexIfEnabled() {
-        bgScope.launch {
-            if (runCatching { appPreferences.semanticSearchEnabled.first() }.getOrDefault(false)) {
-                workManagerHelper.enqueueSemanticIndex(rebuild = false)
-            }
-        }
-    }
+    suspend fun deleteLinksByIds(ids: List<Long>) = linkDao.deleteLinksByIds(ids)
 
     suspend fun setFavorite(id: Long, isFavorite: Boolean) = linkDao.setFavorite(id, isFavorite)
 

@@ -48,26 +48,4 @@ class WorkManagerHelper @Inject constructor(
     fun cancelMetadataFetch(linkId: Long) {
         workManager.cancelUniqueWork("${MetadataFetchWorker.WORK_NAME}_$linkId")
     }
-
-    fun enqueueSemanticIndex(rebuild: Boolean = false) {
-        val inputData = Data.Builder()
-            .putBoolean(SemanticIndexWorker.KEY_REBUILD, rebuild)
-            .build()
-
-        val request = OneTimeWorkRequestBuilder<SemanticIndexWorker>()
-            .setInputData(inputData)
-            .setConstraints(
-                Constraints.Builder()
-                    .setRequiresBatteryNotLow(true)
-                    .build()
-            )
-            .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 15, TimeUnit.SECONDS)
-            .build()
-
-        workManager.enqueueUniqueWork(
-            SemanticIndexWorker.WORK_NAME,
-            if (rebuild) ExistingWorkPolicy.REPLACE else ExistingWorkPolicy.KEEP,
-            request
-        )
-    }
 }

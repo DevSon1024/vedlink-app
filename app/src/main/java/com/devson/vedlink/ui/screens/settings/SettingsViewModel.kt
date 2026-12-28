@@ -6,13 +6,10 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import coil.annotation.ExperimentalCoilApi
 import coil.imageLoader
-import com.devson.vedlink.data.ai.AiFeatureState
-import com.devson.vedlink.data.ai.SemanticSearchEngine
 import com.devson.vedlink.data.backup.BackupManager
 import com.devson.vedlink.data.preferences.AppPreferences
 import com.devson.vedlink.data.preferences.ThemeMode
 import com.devson.vedlink.data.repository.LinkRepository
-import com.devson.vedlink.data.worker.WorkManagerHelper
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
@@ -33,9 +30,6 @@ data class SettingsUiState(
     val dynamicColor: Boolean = false,
     val liquidGlassNavBar: Boolean = true,
     val useCustomTabs: Boolean = true,
-    val semanticSearchEnabled: Boolean = false,
-    val semanticFeatureState: AiFeatureState = AiFeatureState.Checking,
-    val semanticIndexedCount: Int = 0,
     val missingMetadataCount: Int = 0,
     val cacheSizeBytes: Long = 0L,
     val isBusy: Boolean = false
@@ -46,48 +40,31 @@ class SettingsViewModel @Inject constructor(
     @ApplicationContext private val context: Context,
     private val appPreferences: AppPreferences,
     private val backupManager: BackupManager,
-    private val linkRepository: LinkRepository,
-    private val semanticSearchEngine: SemanticSearchEngine,
-    private val workManagerHelper: WorkManagerHelper
+    private val linkRepository: LinkRepository
 ) : ViewModel() {
 
     private val cacheSizeBytes = MutableStateFlow(0L)
     private val isBusy = MutableStateFlow(false)
-    private val semanticFeatureState = MutableStateFlow<AiFeatureState>(AiFeatureState.Checking)
     private val _events = MutableSharedFlow<String>()
     val events = _events.asSharedFlow()
-
-    private val aiUiFlow = combine(
-        appPreferences.semanticSearchEnabled,
-        semanticFeatureState,
-        appPreferences.semanticIndexedCount
-    ) { semanticEnabled, semanticState, indexedCount ->
-        Triple(semanticEnabled, semanticState, indexedCount)
-    }
 
     val uiState: StateFlow<SettingsUiState> = combine(
         appPreferences.themeMode,
         appPreferences.dynamicColor,
         appPreferences.liquidGlassNavBar,
         appPreferences.useCustomTabs,
-        aiUiFlow,
         linkRepository.getMissingMetadataCount(),
         cacheSizeBytes,
         isBusy
     ) { values ->
-        @Suppress("UNCHECKED_CAST")
-        val aiTriple = values[4] as Triple<Boolean, AiFeatureState, Int>
         SettingsUiState(
             themeMode = values[0] as ThemeMode,
             dynamicColor = values[1] as Boolean,
             liquidGlassNavBar = values[2] as Boolean,
             useCustomTabs = values[3] as Boolean,
-            semanticSearchEnabled = aiTriple.first,
-            semanticFeatureState = aiTriple.second,
-            semanticIndexedCount = aiTriple.third,
-            missingMetadataCount = values[5] as Int,
-            cacheSizeBytes = values[6] as Long,
-            isBusy = values[7] as Boolean
+            missingMetadataCount = values[4] as Int,
+            cacheSizeBytes = values[5] as Long,
+            isBusy = values[6] as Boolean
         )
     }.stateIn(
         scope = viewModelScope,
@@ -97,25 +74,6 @@ class SettingsViewModel @Inject constructor(
 
     init {
         refreshCacheSize()
-        refreshAiFeatureStatus()
-    }
-
-    fun refreshAiFeatureStatus() = viewModelScope.launch {
-        semanticFeatureState.value = AiFeatureState.Checking
-        semanticFeatureState.value = semanticSearchEngine.checkAvailability()
-    }
-
-    fun setSemanticSearchEnabled(enabled: Boolean) = viewModelScope.launch {
-        appPreferences.setSemanticSearchEnabled(enabled)
-        if (enabled) {
-            semanticFeatureState.value = semanticSearchEngine.checkAvailability()
-            workManagerHelper.enqueueSemanticIndex(rebuild = false)
-        }
-    }
-
-    fun rebuildSemanticIndex() = viewModelScope.launch {
-        workManagerHelper.enqueueSemanticIndex(rebuild = true)
-        _events.emit("Rebuilding semantic search index in background")
     }
 
     fun setThemeMode(mode: ThemeMode) = viewModelScope.launch {

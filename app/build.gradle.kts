@@ -22,7 +22,7 @@ val splitApks = !project.hasProperty("noSplits") && !gradle.startParameter.taskN
 
 android {
     namespace = "com.devson.vedlink"
-    compileSdk = 36
+    compileSdk = 35
 
     defaultConfig {
         applicationId = "com.devson.vedlink"
@@ -109,6 +109,9 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
+    kotlinOptions {
+        jvmTarget = "17"
+    }
     buildFeatures {
         compose = true
         resValues = false
@@ -159,7 +162,7 @@ dependencies {
     ksp(libs.androidx.room.compiler)
 
     // Hilt Dependency Injection
-    val hiltVersion = "2.58"
+    val hiltVersion = "2.52"
     implementation("com.google.dagger:hilt-android:$hiltVersion")
     ksp("com.google.dagger:hilt-android-compiler:$hiltVersion")
     implementation("androidx.hilt:hilt-navigation-compose:1.2.0")
@@ -200,13 +203,6 @@ dependencies {
     // Google Code Scanner (Zero-bloat QR scanning via Play Services)
     implementation(libs.play.services.code.scanner)
 
-    // ML Kit GenAI Embeddings & AppSearch (Offline Semantic Search)
-    implementation(libs.mlkit.genai.embedding)
-    implementation(libs.kotlinx.coroutines.guava)
-    implementation(libs.androidx.appsearch)
-    implementation(libs.androidx.appsearch.local.storage)
-    ksp(libs.androidx.appsearch.compiler)
-
     // Testing
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.8.1")
@@ -221,15 +217,4 @@ dependencies {
 
 ksp {
     arg("room.schemaLocation", "$projectDir/schemas")
-}
-
-configurations.all {
-    resolutionStrategy.force("org.jetbrains.kotlin:kotlin-metadata-jvm:2.3.0")
-}
-
-kotlin {
-    compilerOptions {
-        jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
-        languageVersion.set(org.jetbrains.kotlin.gradle.dsl.KotlinVersion.KOTLIN_2_2)
-    }
 }
